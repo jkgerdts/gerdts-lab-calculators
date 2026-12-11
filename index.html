@@ -220,6 +220,7 @@
   <div class="mmtbl" id="r_rows"></div>
   <div class="bar">
     <button class="b" id="r_add">+ ingredient</button>
+    <button class="b" id="r_reset">reset</button>
     <span class="note">“final” and “stock” may be in any units — only their ratio is used.
       <b>set µl</b> pins an exact per-tube volume. <b>MM</b> = goes in the mastermix.</span>
   </div>
@@ -673,10 +674,10 @@ function rowHTML(d){
   const [name, wc, conc, minul, sv, mm] = d;
   return `<tr>
     <td class="l"><input type="text" data-k="name" value="${String(name).replace(/"/g,'&quot;')}" placeholder="component"></td>
-    <td><input class="num" data-k="wc" value="${wc}"></td>
-    <td><input class="num" data-k="conc" value="${conc}"></td>
-    <td><input class="num" data-k="minul" value="${minul}"></td>
-    <td><input class="num" data-k="sv" value="${sv}" placeholder="—"></td>
+    <td><input class="num" inputmode="decimal" data-k="wc" value="${wc}"></td>
+    <td><input class="num" inputmode="decimal" data-k="conc" value="${conc}"></td>
+    <td><input class="num" inputmode="decimal" data-k="minul" value="${minul}"></td>
+    <td><input class="num" inputmode="decimal" data-k="sv" value="${sv}" placeholder="—"></td>
     <td><input type="checkbox" data-k="mm"${mm?' checked':''}></td>
     <td><button class="x" data-del="1" title="remove">×</button></td></tr>`;
 }
@@ -848,6 +849,26 @@ $('r_rows').addEventListener('click', e => {
     if(id === 'v_paste') doVolTable();
     if(id === 'd_paste') doDilTable();
   }, 0)));
+
+/* ---------------- mobile: tap a field and just type ----------------
+   Every field ships pre-filled, so on a phone replacing a value meant selecting the
+   old text by hand first. Select it on focus instead, and typing overwrites it.
+   The select has to be deferred a tick: iOS places the caret AFTER the focus event,
+   which undoes a select() called synchronously.
+   Delegated from document so the recipe builder's dynamically added rows are covered
+   too, and so nothing has to remember to wire up a new field. */
+document.addEventListener('focusin', e => {
+  const t = e.target;
+  if(t.tagName !== 'INPUT' || t.type === 'checkbox') return;   // not textareas
+  setTimeout(() => { try{ t.select(); }catch(_){} }, 0);
+});
+/* Numeric keypad instead of the alphabet. These are type=text (so that select() and
+   a pasted sequence both work), and inputmode only hints which keyboard to raise —
+   pasting a sequence into a bp field still works on mobile. */
+document.querySelectorAll('input.num').forEach(el =>
+  el.setAttribute('inputmode', 'decimal'));
+
+$('r_reset').onclick = () => applyPreset($('r_preset').value);
 
 doConvert(); doVol(); doDil();
 if(!load()) applyPreset('Golden Gate (BsmBI/BsaI)'); else doRecipe();
