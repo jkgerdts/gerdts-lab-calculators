@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gerdts Lab Calculators</title>
+<style>
+  :root{
+    --bg:#ffffff; --fg:#1a1d21; --muted:#6b7280; --line:#e3e6ea; --accent:#2f6f9f;
+    --head:#f6f7f9; --warn:#b4541f; --ok:#2d7a4f; --chip:#eef3f7;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#15181c; --fg:#e8eaed; --muted:#9aa3ad; --line:#2a2f36; --accent:#6fb0dd;
+      --head:#1d2126; --warn:#e0884f; --ok:#6fc08f; --chip:#1f252b;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#15181c; --fg:#e8eaed; --muted:#9aa3ad; --line:#2a2f36; --accent:#6fb0dd;
+    --head:#1d2126; --warn:#e0884f; --ok:#6fc08f; --chip:#1f252b;
+  }
+  *{box-sizing:border-box}
+  body{background:var(--bg); color:var(--fg); margin:0; padding:16px 14px 56px;
+       font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+  .wrap{max-width:900px; margin:0 auto}
+  h1{font-size:17px; margin:0 0 2px; font-weight:600}
+  .sub{color:var(--muted); margin:0 0 12px; font-size:12px}
+  h2{font-size:13px; margin:20px 0 7px; padding-bottom:4px; font-weight:600;
+     border-bottom:1px solid var(--line)}
+  h2 .hint{font-weight:400; color:var(--muted); font-size:11.5px; margin-left:8px}
+
+  /* tabs */
+  .tabs{display:flex; gap:4px; border-bottom:1px solid var(--line); margin-bottom:4px}
+  .tabs button{border:1px solid transparent; border-bottom:none; background:none;
+      padding:5px 12px; font:inherit; color:var(--muted); cursor:pointer;
+      border-radius:5px 5px 0 0; margin-bottom:-1px}
+  .tabs button[aria-selected=true]{color:var(--fg); background:var(--bg);
+      border-color:var(--line); font-weight:600}
+  section[hidden]{display:none}
+
+  /* dense field rows */
+  .row{display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;
+       background:var(--chip); padding:9px 11px; border-radius:7px; margin-bottom:8px}
+  .f{display:flex; flex-direction:column}
+  /* no text-transform anywhere: uppercasing turns "µl" into "Μl" (capital Mu) */
+  .f label{font-size:10.5px; color:var(--muted); margin-bottom:2px;
+           letter-spacing:.03em; white-space:nowrap}
+  .f .pair{display:flex; gap:3px}
+  input,select{font:inherit; padding:3px 5px; background:var(--bg); color:var(--fg);
+      border:1px solid var(--line); border-radius:4px; font-variant-numeric:tabular-nums}
+  input[type=number],input.num{width:78px; text-align:right}
+  input[type=text]{width:116px}
+  select{padding:3px 2px}
+  input:focus,select:focus{outline:1px solid var(--accent); outline-offset:-1px}
+  textarea{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; width:100%;
+      min-height:72px; padding:6px 7px; background:var(--bg); color:var(--fg);
+      border:1px solid var(--line); border-radius:5px; resize:vertical}
+
+  /* results */
+  .out{display:flex; gap:8px; flex-wrap:wrap; margin:2px 0 4px}
+  .k{flex:1 1 112px; background:var(--chip); border-radius:6px; padding:7px 9px; min-width:112px}
+  .k .n{font-size:10.5px; color:var(--muted); letter-spacing:.03em}
+  .k .v{font-size:16px; font-weight:600; margin-top:1px; font-variant-numeric:tabular-nums}
+  .k .v small{font-size:11px; font-weight:400; color:var(--muted)}
+  .note{color:var(--muted); font-size:11.5px; margin:5px 0 0}
+  .warn{color:var(--warn)}
+  .ok{color:var(--ok)}
+
+  table{border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; font-size:12.5px}
+  th,td{padding:4px 7px; border-bottom:1px solid var(--line); text-align:right}
+  th.l,td.l{text-align:left}
+  thead th{background:var(--head); font-weight:600; font-size:11px; color:var(--muted);
+           letter-spacing:.03em}
+  td.bad{color:var(--warn)}
+  tbody tr:last-child td{border-bottom:none}
+
+  button.b{font:inherit; padding:4px 10px; border-radius:5px; border:1px solid var(--line);
+      background:var(--chip); color:var(--fg); cursor:pointer; font-size:12px}
+  button.b:hover{border-color:var(--accent)}
+  button.x{border:none; background:none; color:var(--muted); cursor:pointer;
+           padding:0 4px; font-size:14px; line-height:1}
+  button.x:hover{color:var(--warn)}
+  .bar{display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; align-items:center}
+
+  pre{background:var(--chip); padding:9px 11px; border-radius:6px; overflow-x:auto;
+      font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; margin:6px 0 0}
+  .chip{display:inline-block; font-size:11px; padding:1px 7px; border-radius:9px;
+        background:var(--chip); color:var(--muted)}
+  .chip.pass{color:var(--ok)} .chip.fail{color:var(--warn)}
+  details{margin-top:8px} summary{cursor:pointer; color:var(--muted); font-size:11.5px}
+  .mmtbl input[type=text]{width:100%; min-width:88px}
+  .mmtbl input.num{width:100%; min-width:52px}
+  .mmtbl td{padding:3px 5px}
+  .mmtbl th{padding:4px 5px}
+  @media print{
+    .tabs,.row,button,textarea,details,.tabs{display:none !important}
+    section[hidden]{display:block !important}
+    body{padding:0; font-size:11px} .k{border:1px solid #ccc}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Gerdts Lab calculators</h1>
+  <p class="sub">dsDNA mass/mole conversions and modular recipes. Everything runs in this
+     page — no server, works offline. <span id="selftest" class="chip">self-test…</span></p>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true"  data-tab="convert">Convert</button>
+    <button role="tab" aria-selected="false" data-tab="dilute">Dilute</button>
+    <button role="tab" aria-selected="false" data-tab="recipe">Recipe</button>
+  </div>
+
+<!-- ======================= CONVERT ======================= -->
+<section id="tab-convert">
+
+  <h2>Concentration <span class="hint">same material, every unit</span></h2>
+  <div class="row">
+    <div class="f"><label>bp</label><input id="c_bp" class="num" value="5000"></div>
+    <div class="f"><label>concentration</label><div class="pair">
+      <input id="c_val" class="num" value="137">
+      <select id="c_unit"></select></div></div>
+    <div class="f"><label>MW override g/mol</label><input id="c_mw" class="num" placeholder="auto"></div>
+  </div>
+  <div class="out" id="c_out"></div>
+  <p class="note" id="c_note"></p>
+
+  <details>
+    <summary>Table mode — paste a column from a spreadsheet</summary>
+    <p class="note">One row per sample, tab- or comma-separated. Accepted:
+       <code>conc</code> · <code>bp⇥conc</code> · <code>name⇥bp⇥conc</code>.
+       With no bp column the field above is used.</p>
+    <textarea id="c_paste" placeholder="pJKG1952&#9;2686&#9;137.4&#10;pJKG2247&#9;5410&#9;88.2"></textarea>
+    <div class="bar">
+      <button class="b" id="c_run">Convert</button>
+      <button class="b" id="c_copy">Copy TSV</button>
+      <span class="note" id="c_tnote"></span>
+    </div>
+    <div id="c_tbl"></div>
+  </details>
+
+  <h2>Amount → volume <span class="hint">how much to pipette, and water to top up</span></h2>
+  <div class="row">
+    <div class="f"><label>bp</label><input id="v_bp" class="num" value="5000"></div>
+    <div class="f"><label>stock</label><div class="pair">
+      <input id="v_stock" class="num" value="137">
+      <select id="v_sunit"></select></div></div>
+    <div class="f"><label>target amount</label><div class="pair">
+      <input id="v_amt" class="num" value="10">
+      <select id="v_aunit"></select></div></div>
+    <div class="f"><label>top up to µl</label><input id="v_final" class="num" placeholder="none"></div>
+    <div class="f"><label>min pipette µl</label><input id="v_min" class="num" value="0.5"></div>
+  </div>
+  <div class="out" id="v_out"></div>
+  <p class="note" id="v_note"></p>
+
+  <details>
+    <summary>Table mode — one target, many stocks</summary>
+    <p class="note">Accepted: <code>conc</code> · <code>bp⇥conc</code> ·
+       <code>name⇥bp⇥conc</code>. Target amount, top-up volume and min pipette come from
+       the fields above.</p>
+    <textarea id="v_paste" placeholder="pJKG1952&#9;2686&#9;137.4&#10;pJKG2247&#9;5410&#9;88.2"></textarea>
+    <div class="bar">
+      <button class="b" id="v_run">Compute</button>
+      <button class="b" id="v_copy">Copy TSV</button>
+      <span class="note" id="v_tnote"></span>
+    </div>
+    <div id="v_tbl"></div>
+  </details>
+</section>
+
+<!-- ======================= DILUTE ======================= -->
+<section id="tab-dilute" hidden>
+  <h2>Dilution <span class="hint">C<sub>1</sub>V<sub>1</sub> = C<sub>2</sub>V<sub>2</sub>, any units</span></h2>
+  <div class="row">
+    <div class="f"><label>bp</label><input id="d_bp" class="num" value="5000"></div>
+    <div class="f"><label>stock</label><div class="pair">
+      <input id="d_stock" class="num" value="137">
+      <select id="d_sunit"></select></div></div>
+    <div class="f"><label>target</label><div class="pair">
+      <input id="d_targ" class="num" value="10">
+      <select id="d_tunit"></select></div></div>
+    <div class="f"><label>mode</label>
+      <select id="d_mode">
+        <option value="have">I have N µl of stock</option>
+        <option value="want">I want N µl at target</option>
+      </select></div>
+    <div class="f"><label>N µl</label><input id="d_vol" class="num" value="10"></div>
+    <div class="f"><label>min pipette µl</label><input id="d_min" class="num" value="0.5"></div>
+  </div>
+  <div class="out" id="d_out"></div>
+  <p class="note" id="d_note"></p>
+
+  <details>
+    <summary>Table mode — normalise many stocks to one target</summary>
+    <p class="note">Accepted: <code>conc</code> · <code>bp⇥conc</code> ·
+       <code>name⇥bp⇥conc</code>. Uses the target, mode, N µl and min pipette above.</p>
+    <textarea id="d_paste" placeholder="pJKG1952&#9;2686&#9;137.4&#10;pJKG2247&#9;5410&#9;88.2"></textarea>
+    <div class="bar">
+      <button class="b" id="d_run">Compute</button>
+      <button class="b" id="d_copy">Copy TSV</button>
+      <span class="note" id="d_tnote"></span>
+    </div>
+    <div id="d_tbl"></div>
+  </details>
+</section>
+
+<!-- ======================= RECIPE ======================= -->
+<section id="tab-recipe" hidden>
+  <h2>Recipe builder <span class="hint">jkglab.ingredient / jkglab.recipe</span></h2>
+  <div class="row">
+    <div class="f"><label>preset</label><select id="r_preset"></select></div>
+    <div class="f"><label>title</label><input id="r_title" type="text" value="Recipe"></div>
+    <div class="f"><label>rxn vol µl</label><input id="r_vol" class="num" value="7.5"></div>
+    <div class="f"><label>n tubes</label><input id="r_n" class="num" value="4"></div>
+    <div class="f"><label>excess %</label><input id="r_ex" class="num" value="3"></div>
+    <div class="f"><label>solvent</label><input id="r_solv" type="text" value="water"></div>
+  </div>
+
+  <div class="mmtbl" id="r_rows"></div>
+  <div class="bar">
+    <button class="b" id="r_add">+ ingredient</button>
+    <span class="note">“final” and “stock” may be in any units — only their ratio is used.
+      <b>set µl</b> pins an exact per-tube volume. <b>MM</b> = goes in the mastermix.</span>
+  </div>
+
+  <div id="r_out"></div>
+  <details open>
+    <summary>Bench sheet (plain text, in the shape of <code>recipe.showrecipe()</code>)</summary>
+    <p class="note">Same layout and the same volumes, but printed with
+      <code>jkgBench.round_vol</code> (3 significant digits, one decimal at most) rather
+      than <code>showrecipe</code>'s <code>%.1f</code> — so a large volume reads
+      <code>130</code> here and <code>129.6</code> there. The underlying numbers are
+      identical; only the printing differs.</p>
+    <pre id="r_text"></pre>
+    <div class="bar"><button class="b" id="r_copy">Copy</button>
+      <button class="b" id="r_print">Print</button></div>
+  </details>
+</section>
+
+</div>
+<script>
+"use strict";
+/* =======================================================================
+   Numeric core — a direct port of jkgtools.jkgBench / jkgtools.jkglab.
+   Verified on load against vectors generated by the Python itself (see
+   SELFTEST at the bottom). Do not "simplify" the rounding: round_vol's
+   half-up behaviour and the 0.1 ul mastermix tolerance are deliberate.
+   ======================================================================= */
+const BP_MW = 617.96, BP_MW_OFFSET = 36.04;      // jkgBench constants
+const dnaMW = bp => bp * BP_MW + BP_MW_OFFSET;
+const ngToFmol = (ng, mw) => ng / mw * 1e6;      // jkgBench.fmol_per_ul
+const fmolToNg = (fmol, mw) => fmol * mw / 1e6;  // jkgBench.ng_ul_for_fmol_per_ul
+
+/* Decimal ROUND_HALF_UP on the shortest repr, as Python's
+   Decimal(repr(v)).quantize(..., ROUND_HALF_UP) does. Float arithmetic will
+   NOT reproduce this: 0.35*10 is 3.4999999999999996, which rounds down. */
+function roundHalfUp(v, digits){
+  if(!isFinite(v) || v === 0) return v;
+  const neg = v < 0, av = Math.abs(v);
+  let s = av.toString();
+  if(s.indexOf('e') >= 0) s = av.toFixed(Math.max(0, digits + 2));
+  const dot = s.indexOf('.');
+  const i = dot < 0 ? s : s.slice(0, dot);
+  const f = dot < 0 ? '' : s.slice(dot + 1);
+  if(f.length <= digits) return v;
+  let n = BigInt(i + f.slice(0, digits));
+  if(f.charCodeAt(digits) - 48 >= 5) n += 1n;
+  const out = Number(n) / Math.pow(10, digits);
+  return neg ? -out : out;
+}
+
+/* jkgBench.round_vol — 3 significant digits, at most one decimal place. */
+function roundVol(v){
+  if(v == null || !isFinite(v)) return null;
+  const av = Math.abs(v);
+  if(av === 0) return 0;
+  const digits = Math.max(Math.min(3 - Math.floor(Math.log10(av)) - 1, 1), 0);
+  const r = roundHalfUp(v, digits);
+  if(r === 0) return parseFloat(av.toPrecision(2)) * (v < 0 ? -1 : 1);
+  return r;
+}
+
+/* Python '{:g}' */
+function g(x){
+  if(x == null || !isFinite(x)) return '';
+  if(x === 0) return '0';
+  const a = Math.abs(x);
+  if(a >= 1e-4 && a < 1e6){
+    let s = x.toPrecision(6);
+    if(s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, '');
+    return s;
+  }
+  return x.toExponential(5).replace(/\.?0+e/, 'e');
+}
+const fmtVol = v => g(roundVol(v));
+/* significant-figure display for concentrations */
+function sig(x, n){
+  if(x == null || !isFinite(x)) return '';
+  if(x === 0) return '0';
+  return g(parseFloat(x.toPrecision(n || 4)));
+}
+/* whole numbers with separators — a MW reads better as 3,089,836 than 3.08984e+6 */
+const plain = x => (x == null || !isFinite(x)) ? ''
+  : x.toLocaleString('en-US', {maximumFractionDigits:0});
+
+/* ---------------- units ----------------
+   kind 'm' -> canonical ng (or ng/ul); kind 'n' -> canonical fmol (or fmol/ul).
+   1 fmol/ul == 1 nM exactly, which is why primers in uM drop straight in.   */
+const CONC_UNITS = [
+  ['ng/µl','m',1],   ['µg/µl','m',1e3], ['µg/ml','m',1],
+  ['ng/ml','m',1e-3],     ['mg/ml','m',1e3],           ['pg/µl','m',1e-3],
+  ['fmol/µl','n',1], ['nM','n',1],                ['pmol/µl','n',1e3],
+  ['µM','n',1e3],    ['nmol/µl','n',1e6],    ['mM','n',1e6],
+  ['pM','n',1e-3],        ['M','n',1e9],
+];
+const AMT_UNITS = [
+  ['ng','m',1],  ['µg','m',1e3], ['pg','m',1e-3], ['mg','m',1e6],
+  ['fmol','n',1],['pmol','n',1e3],    ['nmol','n',1e6],
+  ['amol','n',1e-3], ['µmol','n',1e9],
+];
+const findU = (list, label) => list.find(u => u[0] === label) || list[0];
+function fillSel(el, list, def){
+  el.innerHTML = list.map(u => `<option${u[0]===def?' selected':''}>${u[0]}</option>`).join('');
+}
+/* value+unit -> {ng, fmol} canonical pair (concentration: per ul) */
+function canon(val, u, mw){
+  if(u[1] === 'm'){ const ng = val * u[2]; return {ng, fmol: ngToFmol(ng, mw)}; }
+  const fmol = val * u[2]; return {fmol, ng: fmolToNg(fmol, mw)};
+}
+const fromCanon = (c, u) => u[1] === 'm' ? c.ng / u[2] : c.fmol / u[2];
+
+const num = v => { const f = parseFloat(String(v).replace(/,/g,'')); return isFinite(f) ? f : null; };
+const $ = id => document.getElementById(id);
+
+/* bp field: a number, or a pasted sequence whose length is used */
+function readBp(raw){
+  const s = String(raw || '').trim();
+  if(!s) return {bp:null, seq:false};
+  const n = num(s);
+  if(n !== null) return {bp:n, seq:false};
+  const clean = s.replace(/[^A-Za-z]/g,'');
+  if(clean && /^[ACGTUNRYKMSWBDHVacgtunrykmswbdhv]+$/.test(clean))
+    return {bp:clean.length, seq:true};
+  return {bp:null, seq:false};
+}
+function mwFor(bp, override){
+  const o = num(override);
+  if(o && o > 0) return {mw:o, how:'override'};
+  if(bp && bp > 0) return {mw:dnaMW(bp), how:'bp'};
+  return {mw:null, how:null};
+}
+
+/* ---------------- jkglab.ingredient.addvol ---------------- */
+function addvol(I, targetvol){
+  const req = targetvol * I.wc / I.conc;
+  if(!(req > 0)) return {vol:0, dil:1, req:0};
+  if(I.sv){                                   // Python: `if self.set_volume:` (0/None falsy)
+    if(req > I.sv){ /* Python prints a warning and falls through */
+      return {vol:req, dil:1, req, over:true};
+    } else if(req === I.sv){ return {vol:I.sv, dil:1, req};
+    } else { return {vol:I.sv, dil:I.sv / req, req}; }
+  }
+  if(req < I.minul) return {vol:I.minul, dil:I.minul / req, req};
+  return {vol:req, dil:1, req};
+}
+
+/* ---------------- jkgBench.plan_recipe ---------------- */
+function planRecipe(ings, rxnVol, n, mf, solvent){
+  const mix = ings.filter(I => I.mm), sing = ings.filter(I => !I.mm);
+  let volsumSingle = 0;
+  sing.forEach(I => { volsumSingle += addvol(I, rxnVol).vol; });
+
+  const mm = []; let volsum = 0;
+  mix.forEach(I => {
+    const r = addvol(I, rxnVol * n * mf);
+    // Nominal per-reaction share, WITHOUT the minul floor. addvol(rxnVol) would apply
+    // the floor, and a floored "ul/rxn" misleads: 10xBSA would read 1.0 next to a
+    // 4-tube total of 3.1, which does not multiply.
+    const per = I.sv ? I.sv : rxnVol * I.wc / I.conc;
+    mm.push({name:I.name, vol:r.vol, dil:r.dil, over:r.over, per});
+    volsum += r.vol;
+  });
+
+  // showrecipe() tops up with solvent unless the mix is already full; the 0.1 ul
+  // tolerance and this arithmetic are copied from it deliberately.
+  let solventUl = 0;
+  if(Math.abs(volsum + volsumSingle * n - rxnVol * n) > 0.1){
+    solventUl = rxnVol * mf * n - volsum - volsumSingle * n;
+    if(solventUl > 0) mm.push({name:solvent, vol:solventUl, dil:1, per:null});
+  }
+
+  const sg = sing.map(I => {
+    if(I.sv) return {name:I.name, vol:I.sv, dil:1};
+    const r = addvol(I, rxnVol);
+    return {name:I.name, vol:r.vol, dil:r.dil, over:r.over};
+  });
+
+  return {mm, sg, perTube: rxnVol - volsumSingle, total: volsum + solventUl,
+          solventUl, volsumSingle};
+}
+
+/* =======================================================================
+   Shared helpers for the paste-a-column tables
+   ======================================================================= */
+function splitLine(l){
+  if(l.indexOf('\t') >= 0) return l.split('\t');
+  if(l.indexOf(',') >= 0) return l.split(',');
+  return l.split(/\s+/);
+}
+/* -> [{name, bp, conc}] ; accepts conc | bp,conc | name,bp,conc */
+function parsePaste(text, fallbackBp){
+  const rows = [], bad = [];
+  String(text || '').split(/\r?\n/).forEach((line, i) => {
+    const t = line.trim();
+    if(!t) return;
+    const f = splitLine(t).map(s => s.trim()).filter(s => s !== '');
+    if(!f.length) return;
+    let name = '', bp = fallbackBp, conc = null;
+    if(f.length === 1){
+      conc = num(f[0]);
+    } else if(f.length === 2){
+      const a = num(f[0]), b = num(f[1]);
+      if(a !== null && b !== null){ bp = a; conc = b; }
+      else { name = f[0]; conc = b; }
+    } else {
+      // A bp CELL must be a number. readBp()'s sequence fallback is deliberately not
+      // used here: short alphabetic tokens are valid IUPAC ambiguity strings ("bad" is
+      // B-A-D = 3 bp), so a typo would silently compute against a 3 bp length instead
+      // of being reported.
+      name = f[0];
+      const b = num(f[1]);
+      if(b === null){ bad.push(i + 1); return; }
+      bp = b;
+      conc = num(f[2]);
+    }
+    if(conc === null || bp === null || !(bp > 0)) bad.push(i + 1);
+    else rows.push({name: name || ('row ' + (i + 1)), bp, conc});
+  });
+  return {rows, bad};
+}
+function renderTable(host, cols, rows){
+  host.innerHTML =
+    '<table><thead><tr>' +
+    cols.map(c => `<th class="${c.l?'l':''}">${c.h}</th>`).join('') +
+    '</tr></thead><tbody>' +
+    rows.map(r => '<tr>' + cols.map(c => {
+      const v = r[c.k];
+      return `<td class="${c.l?'l':''}${r.bad && c.flag?' bad':''}">${v==null?'':v}</td>`;
+    }).join('') + '</tr>').join('') +
+    '</tbody></table>';
+}
+function tsv(cols, rows){
+  return [cols.map(c => c.h).join('\t')]
+    .concat(rows.map(r => cols.map(c => r[c.k] == null ? '' : r[c.k]).join('\t')))
+    .join('\n');
+}
+async function copy(text, el, label){
+  try{ await navigator.clipboard.writeText(text); el.textContent = 'copied';
+  }catch(e){ el.textContent = 'copy failed — select the table manually'; }
+  setTimeout(() => { el.textContent = label || ''; }, 1600);
+}
+
+/* =======================================================================
+   Panel: concentration converter
+   ======================================================================= */
+const C_COLS = [
+  {h:'name', k:'name', l:true}, {h:'bp', k:'bp'}, {h:'ng/µl', k:'ngul'},
+  {h:'µg/ml', k:'ugml'}, {h:'fmol/µl = nM', k:'fmol'},
+  {h:'pmol/µl = µM', k:'pmol'}, {h:'MW', k:'mw'},
+];
+function convOne(bp, conc, unit, mwOverride){
+  const {mw} = mwFor(bp, mwOverride);
+  if(mw == null || conc == null) return null;
+  const c = canon(conc, unit, mw);
+  return {ngul: c.ng, ugml: c.ng, fmol: c.fmol, pmol: c.fmol / 1e3, mw};
+}
+function doConvert(){
+  const b = readBp($('c_bp').value);
+  const unit = findU(CONC_UNITS, $('c_unit').value);
+  const r = convOne(b.bp, num($('c_val').value), unit, $('c_mw').value);
+  if(!r){ $('c_out').innerHTML = ''; $('c_note').textContent =
+      'Enter a length in bp (or paste a sequence) and a concentration.'; return; }
+  $('c_out').innerHTML = [
+    ['ng/µl', sig(r.ngul)], ['µg/ml', sig(r.ugml)],
+    ['fmol/µl = nM', sig(r.fmol)], ['pmol/µl = µM', sig(r.pmol)],
+  ].map(([n, v]) => `<div class="k"><div class="n">${n}</div><div class="v">${v}</div></div>`).join('');
+  const how = num($('c_mw').value) > 0 ? 'MW override' :
+    `${g(b.bp)} bp × ${BP_MW} + ${BP_MW_OFFSET}`;
+  $('c_note').innerHTML = `MW ${plain(r.mw)} g/mol (${how})` +
+    (b.seq ? ' — length taken from the pasted sequence' : '') +
+    '. Average-composition dsDNA MW, as <code>jkgBench</code> uses for a calculator.';
+}
+function doConvertTable(){
+  const b = readBp($('c_bp').value);
+  const unit = findU(CONC_UNITS, $('c_unit').value);
+  const {rows, bad} = parsePaste($('c_paste').value, b.bp);
+  const out = rows.map(r => {
+    const c = convOne(r.bp, r.conc, unit, $('c_mw').value);
+    return {name:r.name, bp:g(r.bp), ngul:sig(c.ngul), ugml:sig(c.ugml),
+            fmol:sig(c.fmol), pmol:sig(c.pmol), mw:plain(c.mw)};
+  });
+  renderTable($('c_tbl'), C_COLS, out);
+  $('c_tnote').textContent = `${out.length} row${out.length===1?'':'s'}` +
+    (bad.length ? ` — skipped line${bad.length===1?'':'s'} ${bad.join(', ')}` : '') +
+    ` — input read as ${unit[0]}`;
+  window.__cTSV = tsv(C_COLS, out);
+}
+
+/* =======================================================================
+   Panel: amount -> volume
+   ======================================================================= */
+const V_COLS = [
+  {h:'name', k:'name', l:true}, {h:'bp', k:'bp'}, {h:'stock', k:'stock'},
+  {h:'µl DNA', k:'ul', flag:true}, {h:'µl water', k:'water'},
+  {h:'ng', k:'ng'}, {h:'fmol', k:'fmol'}, {h:'note', k:'note', l:true},
+];
+function volOne(bp, stock, sUnit, amt, aUnit, mwOverride, finalUl, minUl){
+  const {mw} = mwFor(bp, mwOverride);
+  if(mw == null || stock == null || amt == null || !(stock > 0)) return null;
+  const sc = canon(stock, sUnit, mw);          // per ul
+  const want = canon(amt, aUnit, mw);          // absolute
+  const ul = want.ng / sc.ng;                  // unit-consistent either way
+  const water = (finalUl != null && finalUl > 0) ? finalUl - ul : null;
+  const notes = [];
+  if(minUl && ul < minUl) notes.push(`below ${g(minUl)} µl — dilute stock ${sig(minUl/ul,2)}× first`);
+  if(water != null && water < 0) notes.push('exceeds the top-up volume');
+  return {ul, water, mw, ng: want.ng, fmol: want.fmol, finalConc: finalUl > 0 ? {
+    ngul: want.ng / finalUl, fmol: want.fmol / finalUl} : null, notes};
+}
+function doVol(){
+  const b = readBp($('v_bp').value);
+  const r = volOne(b.bp, num($('v_stock').value), findU(CONC_UNITS, $('v_sunit').value),
+    num($('v_amt').value), findU(AMT_UNITS, $('v_aunit').value), null,
+    num($('v_final').value), num($('v_min').value));
+  if(!r){ $('v_out').innerHTML = ''; $('v_note').textContent =
+      'Enter bp, a stock concentration and a target amount.'; return; }
+  const cells = [['µl of stock', fmtVol(r.ul)]];
+  if(r.water != null) cells.push(['µl water', fmtVol(r.water)]);
+  cells.push(['delivers ng', sig(r.ng)], ['delivers fmol', sig(r.fmol)]);
+  if(r.finalConc) cells.push(['final conc',
+    `${sig(r.finalConc.ngul)}<small> ng/µl</small>`]);
+  $('v_out').innerHTML = cells.map(([n, v]) =>
+    `<div class="k"><div class="n">${n}</div><div class="v">${v}</div></div>`).join('');
+  const parts = [`1 µl of stock = ${sig(canon(num($('v_stock').value),
+      findU(CONC_UNITS, $('v_sunit').value), r.mw).ng)} ng = ${sig(canon(
+      num($('v_stock').value), findU(CONC_UNITS, $('v_sunit').value), r.mw).fmol)} fmol`];
+  if(r.notes.length) parts.push(`<span class="warn">${r.notes.join('; ')}</span>`);
+  $('v_note').innerHTML = parts.join(' · ');
+}
+function doVolTable(){
+  const b = readBp($('v_bp').value);
+  const sUnit = findU(CONC_UNITS, $('v_sunit').value);
+  const aUnit = findU(AMT_UNITS, $('v_aunit').value);
+  const finalUl = num($('v_final').value), minUl = num($('v_min').value);
+  const amt = num($('v_amt').value);
+  const {rows, bad} = parsePaste($('v_paste').value, b.bp);
+  const out = rows.map(r => {
+    const x = volOne(r.bp, r.conc, sUnit, amt, aUnit, null, finalUl, minUl);
+    return {name:r.name, bp:g(r.bp), stock:g(r.conc), ul:fmtVol(x.ul),
+            water: x.water == null ? '' : fmtVol(x.water),
+            ng:sig(x.ng), fmol:sig(x.fmol), note:x.notes.join('; '),
+            bad: x.notes.length > 0};
+  });
+  renderTable($('v_tbl'), V_COLS, out);
+  const tot = out.reduce((s, r) => s + (parseFloat(r.ul) || 0), 0);
+  $('v_tnote').innerHTML = `${out.length} row${out.length===1?'':'s'}, ` +
+    `${fmtVol(tot)} µl DNA total` +
+    (bad.length ? ` — skipped line${bad.length===1?'':'s'} ${bad.join(', ')}` : '') +
+    ` — target ${g(amt)} ${aUnit[0]} each`;
+  window.__vTSV = tsv(V_COLS, out);
+}
+
+/* =======================================================================
+   Panel: dilution
+   ======================================================================= */
+const D_COLS = [
+  {h:'name', k:'name', l:true}, {h:'bp', k:'bp'}, {h:'stock', k:'stock'},
+  {h:'fold', k:'fold'}, {h:'µl stock', k:'ul', flag:true},
+  {h:'µl diluent', k:'water'}, {h:'µl final', k:'final'},
+  {h:'note', k:'note', l:true},
+];
+function dilOne(bp, stock, sUnit, targ, tUnit, mwOverride, mode, vol, minUl){
+  const {mw} = mwFor(bp, mwOverride);
+  if(mw == null || stock == null || targ == null || vol == null) return null;
+  const sc = canon(stock, sUnit, mw), tc = canon(targ, tUnit, mw);
+  if(!(sc.ng > 0) || !(tc.ng > 0)) return null;
+  const fold = sc.ng / tc.ng;
+  let ul, water, finalV;
+  if(mode === 'have'){ ul = vol; finalV = vol * fold; water = finalV - vol; }
+  else { finalV = vol; ul = vol / fold; water = vol - ul; }
+  const notes = [];
+  if(fold < 1){
+    // No volume answers this, and a negative diluent volume is worse than no number.
+    notes.push('target is above the stock — cannot dilute up');
+    return {fold, ul:null, water:null, finalV:null, mw, notes, impossible:true};
+  }
+  if(Math.abs(fold - 1) < 1e-12) notes.push('already at target — no diluent needed');
+  if(minUl && ul < minUl && mode === 'want')
+    notes.push(`below ${g(minUl)} µl — pre-dilute the stock or make more`);
+  return {fold, ul, water, finalV, mw, notes};
+}
+function doDil(){
+  const b = readBp($('d_bp').value);
+  const mode = $('d_mode').value;
+  const r = dilOne(b.bp, num($('d_stock').value), findU(CONC_UNITS, $('d_sunit').value),
+    num($('d_targ').value), findU(CONC_UNITS, $('d_tunit').value), null,
+    mode, num($('d_vol').value), num($('d_min').value));
+  if(!r){ $('d_out').innerHTML = ''; $('d_note').textContent =
+      'Enter bp, a stock and a target concentration.'; return; }
+  const dash = v => v == null ? '—' : fmtVol(v);
+  const cells = mode === 'have'
+    ? [['add µl diluent', dash(r.water)], ['µl final', dash(r.finalV)]]
+    : [['µl stock', dash(r.ul)], ['add µl diluent', dash(r.water)]];
+  cells.push(['fold', sig(r.fold, 3) + '×']);
+  $('d_out').innerHTML = cells.map(([n, v]) =>
+    `<div class="k"><div class="n">${n}</div><div class="v">${v}</div></div>`).join('');
+  $('d_note').innerHTML = (r.notes.length
+    ? `<span class="warn">${r.notes.join('; ')}</span> · ` : '') +
+    'Dilute DNA destined for a PCR or cloning reaction in nuclease-free water, not EB.';
+}
+function doDilTable(){
+  const b = readBp($('d_bp').value);
+  const sUnit = findU(CONC_UNITS, $('d_sunit').value);
+  const tUnit = findU(CONC_UNITS, $('d_tunit').value);
+  const mode = $('d_mode').value, vol = num($('d_vol').value), minUl = num($('d_min').value);
+  const targ = num($('d_targ').value);
+  const {rows, bad} = parsePaste($('d_paste').value, b.bp);
+  const out = rows.map(r => {
+    const x = dilOne(r.bp, r.conc, sUnit, targ, tUnit, null, mode, vol, minUl);
+    const dash = v => v == null ? '—' : fmtVol(v);
+    return {name:r.name, bp:g(r.bp), stock:g(r.conc), fold:sig(x.fold, 3),
+            ul:dash(x.ul), water:dash(x.water), final:dash(x.finalV),
+            note:x.notes.join('; '), bad: x.notes.length > 0};
+  });
+  renderTable($('d_tbl'), D_COLS, out);
+  $('d_tnote').innerHTML = `${out.length} row${out.length===1?'':'s'}` +
+    (bad.length ? ` — skipped line${bad.length===1?'':'s'} ${bad.join(', ')}` : '') +
+    ` — target ${g(targ)} ${tUnit[0]}`;
+  window.__dTSV = tsv(D_COLS, out);
+}
+
+/* =======================================================================
+   Panel: recipe builder
+   ======================================================================= */
+/* [name, final(working_conc), stock(conc), minul, set_volume, mastermix]
+   Only the final:stock RATIO is used, so an enzyme specified as "0.4 ul per 7.5 ul
+   reaction" is entered as 0.4 / 7.5 — exactly jkgProtocols' 0.4/7.5 working_conc
+   against a stock of 1, but legible in an input box. */
+const PRESETS = {
+  'Golden Gate (BsmBI/BsaI)': {vol:7.5, n:4, ex:3, title:'Golden Gate', ing:[
+    ['10xBSA', 1, 10, 1, '', true], ['10xBff', 1, 10, 1, '', true],
+    ['Ligase', 0.4, 7.5, 1, '', true], ['BsmBI/BsaI', 0.4, 7.5, 1, '', true],
+    ['DNAmix', 1, 10, 1, 3, false]]},
+  /* jkgProtocols.goldengate_dnamix: 10 fmol vector + 12 fmol per insert, in a mix of
+     targetvol ul. "final" is the fmol/ul wanted in the mix (10/2.5 and 12/2.5) and
+     "stock" the prep's fmol/ul, so the ratio gives the ul to pipette. */
+  'Golden Gate DNA mix': {vol:2.5, n:4, ex:5, title:'DNA mix', ing:[
+    ['vector (10 fmol)', 4, 20, 0.5, '', true],
+    ['insert A (12 fmol)', 4.8, 24, 0.5, '', true],
+    ['insert B (12 fmol)', 4.8, 24, 0.5, '', true]]},
+  'Q5 2x PCR': {vol:40, n:8, ex:3, title:'Q5 2x', ing:[
+    ['2xMM', 1, 2, 1, '', true], ['template', 1, 10, 0.3, '', false],
+    ['primer_1 (100uM)', 1, 200, 0.1, '', false],
+    ['primer_2 (100uM)', 1, 200, 0.1, '', false]]},
+  'GoTaq colony screen': {vol:12.5, n:16, ex:3, title:'Colony screen', ing:[
+    ['gotaq_2x', 1, 2, 1, '', true], ['fwd', 1, 200, 0.2, '', true],
+    ['rev', 1, 200, 0.2, '', true]]},
+  'Blank': {vol:10, n:1, ex:3, title:'Recipe', ing:[['', 1, 1, 1, '', true]]},
+};
+
+function rowHTML(d){
+  const [name, wc, conc, minul, sv, mm] = d;
+  return `<tr>
+    <td class="l"><input type="text" data-k="name" value="${String(name).replace(/"/g,'&quot;')}" placeholder="component"></td>
+    <td><input class="num" data-k="wc" value="${wc}"></td>
+    <td><input class="num" data-k="conc" value="${conc}"></td>
+    <td><input class="num" data-k="minul" value="${minul}"></td>
+    <td><input class="num" data-k="sv" value="${sv}" placeholder="—"></td>
+    <td><input type="checkbox" data-k="mm"${mm?' checked':''}></td>
+    <td><button class="x" data-del="1" title="remove">×</button></td></tr>`;
+}
+function renderRows(list){
+  $('r_rows').innerHTML = `<table><thead><tr>
+    <th class="l">component</th><th>final</th><th>stock</th><th>min µl</th>
+    <th>set µl</th><th>MM</th><th></th></tr></thead>
+    <tbody>${list.map(rowHTML).join('')}</tbody></table>`;
+}
+function readRows(){
+  return Array.from($('r_rows').querySelectorAll('tbody tr')).map(tr => {
+    const q = k => tr.querySelector(`[data-k="${k}"]`);
+    return {name: q('name').value || '(unnamed)',
+            wc: num(q('wc').value), conc: num(q('conc').value),
+            minul: num(q('minul').value), sv: num(q('sv').value),
+            mm: q('mm').checked};
+  }).filter(I => I.wc !== null && I.conc !== null && I.conc !== 0);
+}
+function rowsForSave(){
+  return Array.from($('r_rows').querySelectorAll('tbody tr')).map(tr => {
+    const q = k => tr.querySelector(`[data-k="${k}"]`);
+    return [q('name').value, q('wc').value, q('conc').value, q('minul').value,
+            q('sv').value, q('mm').checked];
+  });
+}
+
+function doRecipe(){
+  const ings = readRows();
+  const rxnVol = num($('r_vol').value), n = num($('r_n').value) || 1;
+  const ex = num($('r_ex').value); const mf = 1 + (ex == null ? 0 : ex / 100);
+  const solvent = $('r_solv').value || 'water';
+  const title = $('r_title').value || 'Recipe';
+  if(!ings.length || rxnVol == null || !(rxnVol > 0)){
+    $('r_out').innerHTML = '<p class="note">Add at least one component with a ' +
+      'non-zero stock, and a reaction volume.</p>';
+    $('r_text').textContent = ''; return;
+  }
+  const p = planRecipe(ings, rxnVol, n, mf, solvent);
+
+  const warn = [];
+  if(p.perTube < 0) warn.push('per-tube components exceed the reaction volume');
+  if(p.solventUl < 0) warn.push('mastermix components exceed the available volume — ' +
+     'reduce a component or raise the reaction volume');
+
+  const mmRows = p.mm.map(r => `<tr><td class="l">${r.name}</td>
+      <td>${r.per == null ? '' : fmtVol(r.per)}</td>
+      <td><b>${fmtVol(r.vol)}</b></td>
+      <td class="l${r.dil > 1 ? ' bad' : ''}">${r.dil > 1
+        ? 'dilute ' + sig(r.dil, 2) + '× first' : ''}${r.over
+        ? ' exceeds its set volume' : ''}</td></tr>`).join('');
+  const sgRows = p.sg.map(r => `<tr><td class="l">${r.name}</td><td></td>
+      <td><b>${fmtVol(r.vol)}</b></td>
+      <td class="l${r.dil > 1 ? ' bad' : ''}">${r.dil > 1
+        ? 'dilute ' + sig(r.dil, 2) + '× first' : ''}</td></tr>`).join('');
+
+  $('r_out').innerHTML =
+    `<h2 style="margin-top:14px">${title} <span class="hint">n = ${g(n)}, ` +
+    `${g(rxnVol)} µl each, ${g(ex)}% excess</span></h2>` +
+    `<div class="out">
+       <div class="k"><div class="n">mastermix to make</div><div class="v">${fmtVol(p.total)}<small> µl</small></div></div>
+       <div class="k"><div class="n">dispense per tube</div><div class="v">${fmtVol(p.perTube)}<small> µl</small></div></div>
+       <div class="k"><div class="n">tubes</div><div class="v">${g(n)}</div></div>
+       <div class="k"><div class="n">spare</div><div class="v">${fmtVol(p.total - p.perTube * n)}<small> µl</small></div></div>
+     </div>` +
+    (p.mm.length ? `<table><thead><tr><th class="l">mastermix</th><th>µl/rxn</th>
+       <th>µl total</th><th class="l"></th></tr></thead><tbody>${mmRows}</tbody></table>` : '') +
+    (p.sg.length ? `<table style="margin-top:10px"><thead><tr><th class="l">per tube</th>
+       <th></th><th>µl each</th><th class="l"></th></tr></thead>
+       <tbody>${sgRows}</tbody></table>` : '') +
+    (warn.length ? `<p class="note warn">${warn.join('; ')}</p>` : '');
+
+  /* plain text, in the shape of recipe.showrecipe() */
+  const lines = [`---- ${title} ---- MASTERMIX`];
+  p.mm.forEach(r => lines.push(`    [  ] ${fmtVol(r.vol).padStart(5)} ul ${r.name}` +
+    (r.dil > 1 ? ` *** dilute by ${sig(r.dil,2)}x first` : '')));
+  lines.push(`[  ] ${fmtVol(p.perTube).padStart(5)} ul mastermix to each tube`);
+  if(p.sg.length){
+    lines.push('------------------  SINGLE INGREDIENTS');
+    p.sg.forEach(r => lines.push(`    [  ] ${fmtVol(r.vol).padStart(5)} ul ${r.name}` +
+      (r.dil > 1 ? ` *** dilute by ${sig(r.dil,2)}x first` : '')));
+  }
+  $('r_text').textContent = lines.join('\n');
+  save();
+}
+
+/* ---- remember the last recipe in this browser (per-viewer convenience) ---- */
+const LSKEY = 'jkg.bench_calc.v1';
+function save(){
+  try{ localStorage.setItem(LSKEY, JSON.stringify({
+    rows: rowsForSave(), vol:$('r_vol').value, n:$('r_n').value, ex:$('r_ex').value,
+    solv:$('r_solv').value, title:$('r_title').value}));
+  }catch(e){}
+}
+function load(){
+  try{
+    const s = JSON.parse(localStorage.getItem(LSKEY) || 'null');
+    if(!s || !s.rows || !s.rows.length) return false;
+    renderRows(s.rows.map(r => [r[0], r[1], r[2], r[3], r[4], r[5]]));
+    $('r_vol').value = s.vol; $('r_n').value = s.n; $('r_ex').value = s.ex;
+    $('r_solv').value = s.solv; $('r_title').value = s.title;
+    return true;
+  }catch(e){ return false; }
+}
+function applyPreset(name){
+  const p = PRESETS[name]; if(!p) return;
+  renderRows(p.ing);
+  $('r_vol').value = p.vol; $('r_n').value = p.n; $('r_ex').value = p.ex;
+  $('r_title').value = p.title; $('r_solv').value = 'water';
+  doRecipe();
+}
+
+/* =======================================================================
+   wiring
+   ======================================================================= */
+fillSel($('c_unit'), CONC_UNITS, 'ng/µl');
+fillSel($('v_sunit'), CONC_UNITS, 'ng/µl');
+fillSel($('v_aunit'), AMT_UNITS, 'fmol');
+fillSel($('d_sunit'), CONC_UNITS, 'ng/µl');
+fillSel($('d_tunit'), CONC_UNITS, 'fmol/µl');
+$('r_preset').innerHTML = Object.keys(PRESETS).map(k => `<option>${k}</option>`).join('');
+
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(o =>
+    o.setAttribute('aria-selected', String(o === b)));
+  ['convert','dilute','recipe'].forEach(t =>
+    $('tab-' + t).hidden = (t !== b.dataset.tab));
+});
+
+['c_bp','c_val','c_unit','c_mw'].forEach(id => $(id).addEventListener('input', doConvert));
+['v_bp','v_stock','v_sunit','v_amt','v_aunit','v_final','v_min']
+  .forEach(id => $(id).addEventListener('input', doVol));
+['d_bp','d_stock','d_sunit','d_targ','d_tunit','d_mode','d_vol','d_min']
+  .forEach(id => $(id).addEventListener('input', doDil));
+['r_vol','r_n','r_ex','r_solv','r_title'].forEach(id => $(id).addEventListener('input', doRecipe));
+
+$('c_run').onclick = doConvertTable;
+$('v_run').onclick = doVolTable;
+$('d_run').onclick = doDilTable;
+$('c_copy').onclick = () => copy(window.__cTSV || '', $('c_tnote'), '');
+$('v_copy').onclick = () => copy(window.__vTSV || '', $('v_tnote'), '');
+$('d_copy').onclick = () => copy(window.__dTSV || '', $('d_tnote'), '');
+$('r_copy').onclick = e => {
+  const b = e.target, was = b.textContent;
+  navigator.clipboard.writeText($('r_text').textContent)
+    .then(() => { b.textContent = 'copied'; }, () => { b.textContent = 'copy failed'; })
+    .then(() => setTimeout(() => { b.textContent = was; }, 1600));
+};
+$('r_print').onclick = () => window.print();
+
+$('r_preset').onchange = e => applyPreset(e.target.value);
+$('r_add').onclick = () => {
+  const tb = $('r_rows').querySelector('tbody');
+  tb.insertAdjacentHTML('beforeend', rowHTML(['', 1, 1, 1, '', true]));
+  doRecipe();
+};
+$('r_rows').addEventListener('input', doRecipe);
+$('r_rows').addEventListener('change', doRecipe);
+$('r_rows').addEventListener('click', e => {
+  if(e.target.dataset && e.target.dataset.del){
+    const tb = $('r_rows').querySelector('tbody');
+    if(tb.rows.length > 1){ e.target.closest('tr').remove(); doRecipe(); }
+  }
+});
+
+/* paste straight into the textareas should just work */
+['c_paste','v_paste','d_paste'].forEach(id =>
+  $(id).addEventListener('paste', () => setTimeout(() => {
+    if(id === 'c_paste') doConvertTable();
+    if(id === 'v_paste') doVolTable();
+    if(id === 'd_paste') doDilTable();
+  }, 0)));
+
+doConvert(); doVol(); doDil();
+if(!load()) applyPreset('Golden Gate (BsmBI/BsaI)'); else doRecipe();
+
+/* =======================================================================
+   SELF-TEST — vectors produced by the Python itself:
+     PYTHONPATH=src /opt/anaconda3/bin/python scripts/_bench_calc_vectors.py
+   If a number here disagrees with jkgBench, this chip says so.
+   ======================================================================= */
+const VEC = {"round":[[15.76,15.8],[156.63,157.0],[1.32,1.3],[0.25,0.3],[0.35,0.4],[0.145,0.1],[0.049,0.049],[0.0049,0.0049],[1.05,1.1],[2.5,2.5],[9.95,10.0],[99.5,99.5],[0.955,1.0],[1234.5,1235.0],[0.5,0.5],[7.5,7.5],[1.0333333,1.0],[0.0001,0.0001],[61.75,61.8],[0.6175,0.6],[3.45,3.5],[0.075,0.1]],"mw":[[100,61832.04],[500,309016.04],[1000,617996.04],[2686,1659876.6],[5000,3089836.04],[11000,6797596.04],[47,29080.160000000003]],"fmol":[[1,1000,1.6181333459677183],[50,5000,16.182088419164142],[137.4,2686,82.77723777779626],[12,11000,1.7653299680338168],[0.5,100,8.086422508460016],[1250,47,42984.63282182766]],"ngul":[[10,5000,30.898360399999998],[12,2686,19.918519200000002],[50,1000,30.899802],[100,47,2.9080160000000004]],"recipes":[{"k":"gg","ing":[["10xBSA",1,10,1,null,1],["10xBff",1,10,1,null,1],["Ligase",0.4,7.5,1,null,1],["BsmBI/BsaI",0.4,7.5,1,null,1],["DNAmix",1,10,1,3,0]],"rv":7.5,"n":1,"mf":1.03,"mm":[["10xBSA",1,1.2944983818770226],["10xBff",1,1.2944983818770226],["Ligase",1,2.4271844660194173],["BsmBI/BsaI",1,2.4271844660194173],["water",0.7250000000000005,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":4.7250000000000005},{"k":"gg","ing":[["10xBSA",1,10,1,null,1],["10xBff",1,10,1,null,1],["Ligase",0.4,7.5,1,null,1],["BsmBI/BsaI",0.4,7.5,1,null,1],["DNAmix",1,10,1,3,0]],"rv":7.5,"n":4,"mf":1.03,"mm":[["10xBSA",3.0900000000000003,1],["10xBff",3.0900000000000003,1],["Ligase",1.6480000000000001,1],["BsmBI/BsaI",1.6480000000000001,1],["water",9.424,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":18.9},{"k":"gg","ing":[["10xBSA",1,10,1,null,1],["10xBff",1,10,1,null,1],["Ligase",0.4,7.5,1,null,1],["BsmBI/BsaI",0.4,7.5,1,null,1],["DNAmix",1,10,1,3,0]],"rv":7.5,"n":8,"mf":1.03,"mm":[["10xBSA",6.180000000000001,1],["10xBff",6.180000000000001,1],["Ligase",3.2960000000000003,1],["BsmBI/BsaI",3.2960000000000003,1],["water",18.848,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":37.8},{"k":"gg","ing":[["10xBSA",1,10,1,null,1],["10xBff",1,10,1,null,1],["Ligase",0.4,7.5,1,null,1],["BsmBI/BsaI",0.4,7.5,1,null,1],["DNAmix",1,10,1,3,0]],"rv":7.5,"n":24,"mf":1.03,"mm":[["10xBSA",18.54,1],["10xBff",18.54,1],["Ligase",9.888000000000002,1],["BsmBI/BsaI",9.888000000000002,1],["water",56.54399999999998,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":113.39999999999999},{"k":"gg","ing":[["10xBSA",1,10,1,null,1],["10xBff",1,10,1,null,1],["Ligase",0.4,7.5,1,null,1],["BsmBI/BsaI",0.4,7.5,1,null,1],["DNAmix",1,10,1,3,0]],"rv":7.5,"n":96,"mf":1.05,"mm":[["10xBSA",75.6,1],["10xBff",75.6,1],["Ligase",40.32000000000001,1],["BsmBI/BsaI",40.32000000000001,1],["water",236.16000000000008,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":468.00000000000006},{"k":"gg","ing":[["10xBSA",1,10,1,null,1],["10xBff",1,10,1,null,1],["Ligase",0.4,7.5,1,null,1],["BsmBI/BsaI",0.4,7.5,1,null,1],["DNAmix",1,10,1,3,0]],"rv":7.5,"n":3,"mf":1.1,"mm":[["10xBSA",2.4750000000000005,1],["10xBff",2.4750000000000005,1],["Ligase",1.3200000000000003,1],["BsmBI/BsaI",1.3200000000000003,1],["water",8.159999999999997,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":15.749999999999998},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":1,"mf":1.03,"mm":[["vector (10 fmol)",0.515,1],["insert A (12 fmol)",0.515,1],["insert B (12 fmol)",0.515,1],["water",1.0300000000000002,1]],"sg":[],"pt":2.5,"tot":2.575},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":4,"mf":1.03,"mm":[["vector (10 fmol)",2.06,1],["insert A (12 fmol)",2.06,1],["insert B (12 fmol)",2.06,1],["water",4.120000000000001,1]],"sg":[],"pt":2.5,"tot":10.3},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":8,"mf":1.03,"mm":[["vector (10 fmol)",4.12,1],["insert A (12 fmol)",4.12,1],["insert B (12 fmol)",4.12,1],["water",8.240000000000002,1]],"sg":[],"pt":2.5,"tot":20.6},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":24,"mf":1.03,"mm":[["vector (10 fmol)",12.360000000000001,1],["insert A (12 fmol)",12.36,1],["insert B (12 fmol)",12.36,1],["water",24.720000000000006,1]],"sg":[],"pt":2.5,"tot":61.800000000000004},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":96,"mf":1.05,"mm":[["vector (10 fmol)",50.4,1],["insert A (12 fmol)",50.4,1],["insert B (12 fmol)",50.4,1],["water",100.80000000000001,1]],"sg":[],"pt":2.5,"tot":252.0},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":3,"mf":1.1,"mm":[["vector (10 fmol)",1.65,1],["insert A (12 fmol)",1.6500000000000001,1],["insert B (12 fmol)",1.6500000000000001,1],["water",3.3,1]],"sg":[],"pt":2.5,"tot":8.25},{"k":"q5","ing":[["2xMM",1,2,1,null,1],["template",1,10,0.3,null,0],["primer_1 (100uM)",1,200,0.1,null,0],["primer_2 (100uM)",1,200,0.1,null,0]],"rv":40,"n":1,"mf":1.03,"mm":[["2xMM",20.6,1],["water",16.200000000000003,1]],"sg":[["template",4.0,1],["primer_1 (100uM)",0.2,1],["primer_2 (100uM)",0.2,1]],"pt":35.6,"tot":36.800000000000004},{"k":"q5","ing":[["2xMM",1,2,1,null,1],["template",1,10,0.3,null,0],["primer_1 (100uM)",1,200,0.1,null,0],["primer_2 (100uM)",1,200,0.1,null,0]],"rv":40,"n":4,"mf":1.03,"mm":[["2xMM",82.4,1],["water",64.80000000000001,1]],"sg":[["template",4.0,1],["primer_1 (100uM)",0.2,1],["primer_2 (100uM)",0.2,1]],"pt":35.6,"tot":147.20000000000002},{"k":"q5","ing":[["2xMM",1,2,1,null,1],["template",1,10,0.3,null,0],["primer_1 (100uM)",1,200,0.1,null,0],["primer_2 (100uM)",1,200,0.1,null,0]],"rv":40,"n":8,"mf":1.03,"mm":[["2xMM",164.8,1],["water",129.60000000000002,1]],"sg":[["template",4.0,1],["primer_1 (100uM)",0.2,1],["primer_2 (100uM)",0.2,1]],"pt":35.6,"tot":294.40000000000003},{"k":"q5","ing":[["2xMM",1,2,1,null,1],["template",1,10,0.3,null,0],["primer_1 (100uM)",1,200,0.1,null,0],["primer_2 (100uM)",1,200,0.1,null,0]],"rv":40,"n":24,"mf":1.03,"mm":[["2xMM",494.40000000000003,1],["water",388.8,1]],"sg":[["template",4.0,1],["primer_1 (100uM)",0.2,1],["primer_2 (100uM)",0.2,1]],"pt":35.6,"tot":883.2},{"k":"q5","ing":[["2xMM",1,2,1,null,1],["template",1,10,0.3,null,0],["primer_1 (100uM)",1,200,0.1,null,0],["primer_2 (100uM)",1,200,0.1,null,0]],"rv":40,"n":96,"mf":1.05,"mm":[["2xMM",2016.0,1],["water",1593.6,1]],"sg":[["template",4.0,1],["primer_1 (100uM)",0.2,1],["primer_2 (100uM)",0.2,1]],"pt":35.6,"tot":3609.6},{"k":"q5","ing":[["2xMM",1,2,1,null,1],["template",1,10,0.3,null,0],["primer_1 (100uM)",1,200,0.1,null,0],["primer_2 (100uM)",1,200,0.1,null,0]],"rv":40,"n":3,"mf":1.1,"mm":[["2xMM",66.0,1],["water",52.8,1]],"sg":[["template",4.0,1],["primer_1 (100uM)",0.2,1],["primer_2 (100uM)",0.2,1]],"pt":35.6,"tot":118.8},{"k":"colony","ing":[["gotaq_2x",1,2,1,null,1],["fwd",1,200,0.2,null,1],["rev",1,200,0.2,null,1]],"rv":12.5,"n":1,"mf":1.03,"mm":[["gotaq_2x",6.4375,1],["fwd",0.2,3.1067961165048543],["rev",0.2,3.1067961165048543],["water",6.0375,1]],"sg":[],"pt":12.5,"tot":12.875},{"k":"colony","ing":[["gotaq_2x",1,2,1,null,1],["fwd",1,200,0.2,null,1],["rev",1,200,0.2,null,1]],"rv":12.5,"n":4,"mf":1.03,"mm":[["gotaq_2x",25.75,1],["fwd",0.2575,1],["rev",0.2575,1],["water",25.235,1]],"sg":[],"pt":12.5,"tot":51.5},{"k":"colony","ing":[["gotaq_2x",1,2,1,null,1],["fwd",1,200,0.2,null,1],["rev",1,200,0.2,null,1]],"rv":12.5,"n":8,"mf":1.03,"mm":[["gotaq_2x",51.5,1],["fwd",0.515,1],["rev",0.515,1],["water",50.47,1]],"sg":[],"pt":12.5,"tot":103.0},{"k":"colony","ing":[["gotaq_2x",1,2,1,null,1],["fwd",1,200,0.2,null,1],["rev",1,200,0.2,null,1]],"rv":12.5,"n":24,"mf":1.03,"mm":[["gotaq_2x",154.5,1],["fwd",1.545,1],["rev",1.545,1],["water",151.41000000000003,1]],"sg":[],"pt":12.5,"tot":309.0},{"k":"colony","ing":[["gotaq_2x",1,2,1,null,1],["fwd",1,200,0.2,null,1],["rev",1,200,0.2,null,1]],"rv":12.5,"n":96,"mf":1.05,"mm":[["gotaq_2x",630.0,1],["fwd",6.3,1],["rev",6.3,1],["water",617.4000000000001,1]],"sg":[],"pt":12.5,"tot":1260.0},{"k":"colony","ing":[["gotaq_2x",1,2,1,null,1],["fwd",1,200,0.2,null,1],["rev",1,200,0.2,null,1]],"rv":12.5,"n":3,"mf":1.1,"mm":[["gotaq_2x",20.625,1],["fwd",0.20625,1],["rev",0.20625,1],["water",20.212500000000006,1]],"sg":[],"pt":12.5,"tot":41.25000000000001}]};
+(function selftest(){
+  const fails = [];
+  let n = 0;
+  const near = (a, b) => {
+    if(a == null || b == null) return a === b;
+    const d = Math.abs(a - b);
+    return d <= 1e-9 || d <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
+  };
+  const chk = (label, got, want) => { n++; if(!near(got, want))
+    fails.push(`${label}: ${got} ≠ ${want}`); };
+
+  VEC.round.forEach(([v, w]) => chk(`round_vol(${v})`, roundVol(v), w));
+  VEC.mw.forEach(([bp, w]) => chk(`dna_mw(${bp})`, dnaMW(bp), w));
+  VEC.fmol.forEach(([c, bp, w]) => chk(`fmol(${c}@${bp})`, ngToFmol(c, dnaMW(bp)), w));
+  VEC.ngul.forEach(([f, bp, w]) => chk(`ngul(${f}@${bp})`, fmolToNg(f, dnaMW(bp)), w));
+
+  VEC.recipes.forEach(R => {
+    const ings = R.ing.map(([name, wc, conc, minul, sv, mm]) =>
+      ({name, wc, conc, minul, sv, mm: !!mm}));
+    const p = planRecipe(ings, R.rv, R.n, R.mf, 'water');
+    const tag = `${R.k} n=${R.n} mf=${R.mf}`;
+    chk(tag + ' perTube', p.perTube, R.pt);
+    chk(tag + ' total', p.total, R.tot);
+    chk(tag + ' mm.len', p.mm.length, R.mm.length);
+    R.mm.forEach((row, i) => { if(p.mm[i]){
+      chk(`${tag} mm[${i}] vol`, p.mm[i].vol, row[1]);
+      chk(`${tag} mm[${i}] dil`, p.mm[i].dil, row[2]); }});
+    chk(tag + ' sg.len', p.sg.length, R.sg.length);
+    R.sg.forEach((row, i) => { if(p.sg[i]){
+      chk(`${tag} sg[${i}] vol`, p.sg[i].vol, row[1]);
+      chk(`${tag} sg[${i}] dil`, p.sg[i].dil, row[2]); }});
+  });
+
+  const el = $('selftest');
+  if(fails.length){
+    el.className = 'chip fail';
+    el.textContent = `self-test ${n - fails.length}/${n} — ${fails.length} FAILED`;
+    el.title = fails.slice(0, 20).join('\n');
+    console.error('bench_calc self-test failures:', fails);
+  } else {
+    el.className = 'chip pass';
+    el.textContent = `self-test ${n}/${n} vs Python ✓`;
+    el.title = 'round_vol, dsDNA MW, mass/mole conversion and every recipe plan agree ' +
+               'with jkgBench/jkglab to 1e-9.';
+  }
+})();
+</script>
+</body>
+</html>
