@@ -92,6 +92,39 @@
   .mmtbl input.num{width:100%; min-width:52px}
   .mmtbl td{padding:3px 5px}
   .mmtbl th{padding:4px 5px}
+  .mmtbl select{font-size:11.5px; max-width:78px; padding:3px 1px}
+  td .hint{color:var(--muted); font-size:11px; font-weight:400}
+  /* Mastermix-or-not is the one choice that changes what you physically do at the
+     bench, so the two sets are separate blocks, each with its own add button, rather
+     than a column you have to scan. Unticking MM moves the row across the divide. */
+  .sec{border:1px solid var(--line); border-left:3px solid var(--accent);
+       border-radius:5px; overflow:hidden; margin-top:8px}
+  .sec.tube{border-left-color:var(--muted)}
+  .sec>.hd{display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;
+           padding:4px 8px; background:var(--head); font-size:11px; font-weight:700;
+           letter-spacing:.05em}
+  .sec>.hd .sub{font-weight:400; letter-spacing:0; color:var(--muted)}
+  .sec>.hd b{color:var(--accent)}
+  .sec.tube>.hd b{color:var(--muted)}
+  .sec table{border-top:1px solid var(--line)}
+  /* The row table is wider than a phone. .sec clips (for the rounded corners), so the
+     table gets its own scroller — otherwise min ul, set ul and × are simply gone. */
+  .sec .tw{overflow-x:auto; -webkit-overflow-scrolling:touch}
+  .sec .none{padding:6px 8px; color:var(--muted); font-size:11.5px}
+  .sec>.bar{margin:0; padding:5px 8px; border-top:1px solid var(--line)}
+  .mmcell{display:flex; align-items:center; gap:6px}
+  .mmcell input[type=checkbox]{flex:none; margin:0; width:15px; height:15px}
+  /* Sized so a whole row fits a 375px phone without the .tw scroller moving — the
+     scroller is there for anything narrower, and for a long unit like fmol/µl. */
+  @media (max-width:620px){
+    .mmtbl td{padding:3px 2px} .mmtbl th{padding:4px 2px}
+    .mmtbl input[type=text]{min-width:56px}
+    .mmtbl input.num{min-width:40px; padding:3px 3px}
+    .mmtbl select{max-width:54px; font-size:11px}
+    .mmcell{gap:4px}
+    .sec>.hd{font-size:10.5px}
+    button.x{padding:0 2px}
+  }
   @media print{
     .tabs,.row,button,textarea,details,.tabs{display:none !important}
     section[hidden]{display:block !important}
@@ -219,10 +252,11 @@
 
   <div class="mmtbl" id="r_rows"></div>
   <div class="bar">
-    <button class="b" id="r_add">+ ingredient</button>
-    <button class="b" id="r_reset">reset</button>
-    <span class="note">“final” and “stock” may be in any units — only their ratio is used.
-      <b>set µl</b> pins an exact per-tube volume. <b>MM</b> = goes in the mastermix.</span>
+    <button class="b" id="r_reset">reset to preset</button>
+    <span class="note">Tick or untick <b>MM</b> and the row moves between the two blocks.
+      A row's <b>final</b> and <b>stock</b> are both read in that row's <b>unit</b> — they
+      are never converted for you, only their ratio is used. <b>set µl</b> pins an exact
+      per-tube volume.</span>
   </div>
 
   <div id="r_out"></div>
@@ -379,7 +413,8 @@ function planRecipe(ings, rxnVol, n, mf, solvent){
     // the floor, and a floored "ul/rxn" misleads: 10xBSA would read 1.0 next to a
     // 4-tube total of 3.1, which does not multiply.
     const per = I.sv ? I.sv : rxnVol * I.wc / I.conc;
-    mm.push({name:I.name, vol:r.vol, dil:r.dil, over:r.over, per});
+    mm.push({name:I.name, vol:r.vol, dil:r.dil, over:r.over, per,
+             wc:I.wc, unit:I.unit});
     volsum += r.vol;
   });
 
@@ -392,9 +427,9 @@ function planRecipe(ings, rxnVol, n, mf, solvent){
   }
 
   const sg = sing.map(I => {
-    if(I.sv) return {name:I.name, vol:I.sv, dil:1};
+    if(I.sv) return {name:I.name, vol:I.sv, dil:1, wc:I.wc, unit:I.unit};
     const r = addvol(I, rxnVol);
-    return {name:I.name, vol:r.vol, dil:r.dil, over:r.over};
+    return {name:I.name, vol:r.vol, dil:r.dil, over:r.over, wc:I.wc, unit:I.unit};
   });
 
   return {mm, sg, perTube: rxnVol - volsumSingle, total: volsum + solventUl,
@@ -644,65 +679,105 @@ function doDilTable(){
 /* =======================================================================
    Panel: recipe builder
    ======================================================================= */
-/* [name, final(working_conc), stock(conc), minul, set_volume, mastermix]
+/* [name, final(working_conc), stock(conc), minul, set_volume, mastermix, unit]
    Only the final:stock RATIO is used, so an enzyme specified as "0.4 ul per 7.5 ul
    reaction" is entered as 0.4 / 7.5 — exactly jkgProtocols' 0.4/7.5 working_conc
-   against a stock of 1, but legible in an input box. */
+   against a stock of 1, but legible in an input box.
+
+   The unit is a label on the pair, not a converter: both numbers of a row are read in
+   it. A 100 uM primer at 0.5 uM is therefore written 0.5 / 100 uM rather than
+   jkgProtocols' 1 / 200 — the same ratio, and verified bit-identical through the real
+   Python (targetvol * 0.5 / 100 and targetvol * 1 / 200 agree to the last bit, because
+   multiplying by 0.5 is exact), but it now says on the row what is in the tube.
+
+   min ul is 0.5 on every row: the floor below which this bench does not trust a
+   pipette. It is what turns a 0.2 ul primer addition into "dilute 2.5x first". */
 const PRESETS = {
   'Golden Gate (BsmBI/BsaI)': {vol:7.5, n:4, ex:3, title:'Golden Gate', ing:[
-    ['10xBSA', 1, 10, 1, '', true], ['10xBff', 1, 10, 1, '', true],
-    ['Ligase', 0.4, 7.5, 1, '', true], ['BsmBI/BsaI', 0.4, 7.5, 1, '', true],
-    ['DNAmix', 1, 10, 1, 3, false]]},
+    ['10xBSA', 1, 10, 0.5, '', true], ['10xBff', 1, 10, 0.5, '', true],
+    ['Ligase', 0.4, 7.5, 0.5, '', true], ['BsmBI/BsaI', 0.4, 7.5, 0.5, '', true],
+    ['DNAmix', 1, 10, 0.5, 3, false]]},
   /* jkgProtocols.goldengate_dnamix: 10 fmol vector + 12 fmol per insert, in a mix of
      targetvol ul. "final" is the fmol/ul wanted in the mix (10/2.5 and 12/2.5) and
      "stock" the prep's fmol/ul, so the ratio gives the ul to pipette. */
   'Golden Gate DNA mix': {vol:2.5, n:4, ex:5, title:'DNA mix', ing:[
-    ['vector (10 fmol)', 4, 20, 0.5, '', true],
-    ['insert A (12 fmol)', 4.8, 24, 0.5, '', true],
-    ['insert B (12 fmol)', 4.8, 24, 0.5, '', true]]},
+    ['vector (10 fmol)', 4, 20, 0.5, '', true, 'fmol/µl'],
+    ['insert A (12 fmol)', 4.8, 24, 0.5, '', true, 'fmol/µl'],
+    ['insert B (12 fmol)', 4.8, 24, 0.5, '', true, 'fmol/µl']]},
   'Q5 2x PCR': {vol:40, n:8, ex:3, title:'Q5 2x', ing:[
-    ['2xMM', 1, 2, 1, '', true], ['template', 1, 10, 0.3, '', false],
-    ['primer_1 (100uM)', 1, 200, 0.1, '', false],
-    ['primer_2 (100uM)', 1, 200, 0.1, '', false]]},
+    ['2xMM', 1, 2, 0.5, '', true], ['template', 1, 10, 0.5, '', false],
+    ['primer_1', 0.5, 100, 0.5, '', false, 'µM'],
+    ['primer_2', 0.5, 100, 0.5, '', false, 'µM']]},
   'GoTaq colony screen': {vol:12.5, n:16, ex:3, title:'Colony screen', ing:[
-    ['gotaq_2x', 1, 2, 1, '', true], ['fwd', 1, 200, 0.2, '', true],
-    ['rev', 1, 200, 0.2, '', true]]},
-  'Blank': {vol:10, n:1, ex:3, title:'Recipe', ing:[['', 1, 1, 1, '', true]]},
+    ['gotaq_2x', 1, 2, 0.5, '', true],
+    ['fwd', 0.5, 100, 0.5, '', true, 'µM'],
+    ['rev', 0.5, 100, 0.5, '', true, 'µM']]},
+  'Blank': {vol:10, n:1, ex:3, title:'Recipe', ing:[['', 1, 1, 0.5, '', true]]},
 };
+
+/* A row's unit labels both of its numbers; it is never used to convert between them,
+   because jkglab reads only the final:stock ratio. 'X' means a plain fold (10x buffer).
+   fmol/ul and nM are the same thing, listed twice because both get written on tubes. */
+const RUNITS = ['X', 'ng/µl', 'µg/µl', 'µg/ml', 'ng/ml', 'mg/ml', 'nmol/µl',
+                'pmol/µl', 'fmol/µl', 'M', 'mM', 'µM', 'nM', 'pM', 'U/µl', '%'];
+const runit = u => (u == null || u === '') ? 'X' : String(u);
 
 function rowHTML(d){
   const [name, wc, conc, minul, sv, mm] = d;
+  const u = runit(d[6]);
   return `<tr>
-    <td class="l"><input type="text" data-k="name" value="${String(name).replace(/"/g,'&quot;')}" placeholder="component"></td>
+    <td class="l"><div class="mmcell">
+      <input type="checkbox" data-k="mm"${mm?' checked':''} title="in the mastermix"
+             aria-label="in the mastermix">
+      <input type="text" data-k="name" value="${String(name).replace(/"/g,'&quot;')}" placeholder="component"></div></td>
     <td><input class="num" inputmode="decimal" data-k="wc" value="${wc}"></td>
     <td><input class="num" inputmode="decimal" data-k="conc" value="${conc}"></td>
+    <td><select data-k="unit">${RUNITS.map(o =>
+        `<option${o===u?' selected':''}>${o}</option>`).join('')}</select></td>
     <td><input class="num" inputmode="decimal" data-k="minul" value="${minul}"></td>
     <td><input class="num" inputmode="decimal" data-k="sv" value="${sv}" placeholder="—"></td>
-    <td><input type="checkbox" data-k="mm"${mm?' checked':''}></td>
     <td><button class="x" data-del="1" title="remove">×</button></td></tr>`;
 }
-function renderRows(list){
-  $('r_rows').innerHTML = `<table><thead><tr>
-    <th class="l">component</th><th>final</th><th>stock</th><th>min µl</th>
-    <th>set µl</th><th>MM</th><th></th></tr></thead>
-    <tbody>${list.map(rowHTML).join('')}</tbody></table>`;
+const RHEAD = `<thead><tr><th class="l">MM · component</th><th>final</th><th>stock</th>
+  <th>unit</th><th>min µl</th><th>set µl</th><th></th></tr></thead>`;
+function rowSection(cls, label, sub, rows, key, addLabel){
+  return `<div class="sec ${cls}"><div class="hd"><b>${label}</b>
+      <span class="sub">${sub}</span></div>` +
+    (rows.length
+      ? `<div class="tw"><table>${RHEAD}<tbody>${rows.map(rowHTML).join('')}</tbody></table></div>`
+      : `<div class="none">nothing here — every component goes in the other block</div>`) +
+    `<div class="bar"><button class="b" data-add="${key}">${addLabel}</button></div></div>`;
 }
+function renderRows(list){
+  const norm = list.map(r => [r[0], r[1], r[2], r[3], r[4], r[5], runit(r[6])]);
+  // Mastermix first, then per-tube. Relative order inside each block is preserved, and
+  // that is all the arithmetic depends on (the per-tube volumes are summed in order).
+  $('r_rows').innerHTML =
+    rowSection('mix', 'MASTERMIX', 'combined once, then dispensed to every tube',
+               norm.filter(r => r[5]), 'mm', '+ mastermix component') +
+    rowSection('tube', 'PER TUBE', 'pipetted into each tube separately',
+               norm.filter(r => !r[5]), 'sg', '+ per-tube component');
+}
+const rowEls = () => Array.from($('r_rows').querySelectorAll('tbody tr'));
 function readRows(){
-  return Array.from($('r_rows').querySelectorAll('tbody tr')).map(tr => {
+  return rowEls().map(tr => {
     const q = k => tr.querySelector(`[data-k="${k}"]`);
     return {name: q('name').value || '(unnamed)',
             wc: num(q('wc').value), conc: num(q('conc').value),
             minul: num(q('minul').value), sv: num(q('sv').value),
-            mm: q('mm').checked};
+            mm: q('mm').checked, unit: q('unit').value};
   }).filter(I => I.wc !== null && I.conc !== null && I.conc !== 0);
 }
 function rowsForSave(){
-  return Array.from($('r_rows').querySelectorAll('tbody tr')).map(tr => {
+  return rowEls().map(tr => {
     const q = k => tr.querySelector(`[data-k="${k}"]`);
     return [q('name').value, q('wc').value, q('conc').value, q('minul').value,
-            q('sv').value, q('mm').checked];
+            q('sv').value, q('mm').checked, q('unit').value];
   });
 }
+/* Re-lay the blocks out from what is currently typed. Only the MM checkbox calls this:
+   re-rendering while someone is typing in a text field would eat the caret. */
+function reflowRows(){ renderRows(rowsForSave()); doRecipe(); }
 
 function doRecipe(){
   const ings = readRows();
@@ -721,14 +796,24 @@ function doRecipe(){
   if(p.perTube < 0) warn.push('per-tube components exceed the reaction volume');
   if(p.solventUl < 0) warn.push('mastermix components exceed the available volume — ' +
      'reduce a component or raise the reaction volume');
+  // No amount of pipetting concentrates a stock, so final > stock is always an error.
+  // Worth flagging loudly now that a row carries a unit: picking nM where the stock
+  // was typed in uM lands here rather than silently asking for 1000x the volume.
+  const tooHigh = ings.filter(I => I.wc > I.conc).map(I => I.name);
+  if(tooHigh.length) warn.push('final exceeds stock for ' + tooHigh.join(', ') +
+     ' — check the numbers and the unit on that row');
 
-  const mmRows = p.mm.map(r => `<tr><td class="l">${r.name}</td>
+  /* the concentration this row actually lands at, for the bench sheet's benefit */
+  const at = r => (r.unit && r.unit !== 'X' && r.wc != null)
+    ? ` <span class="hint">@ ${sig(r.wc)} ${r.unit}</span>` : '';
+
+  const mmRows = p.mm.map(r => `<tr><td class="l">${r.name}${at(r)}</td>
       <td>${r.per == null ? '' : fmtVol(r.per)}</td>
       <td><b>${fmtVol(r.vol)}</b></td>
       <td class="l${r.dil > 1 ? ' bad' : ''}">${r.dil > 1
         ? 'dilute ' + sig(r.dil, 2) + '× first' : ''}${r.over
         ? ' exceeds its set volume' : ''}</td></tr>`).join('');
-  const sgRows = p.sg.map(r => `<tr><td class="l">${r.name}</td><td></td>
+  const sgRows = p.sg.map(r => `<tr><td class="l">${r.name}${at(r)}</td><td></td>
       <td><b>${fmtVol(r.vol)}</b></td>
       <td class="l${r.dil > 1 ? ' bad' : ''}">${r.dil > 1
         ? 'dilute ' + sig(r.dil, 2) + '× first' : ''}</td></tr>`).join('');
@@ -764,7 +849,7 @@ function doRecipe(){
 }
 
 /* ---- remember the last recipe in this browser (per-viewer convenience) ---- */
-const LSKEY = 'jkg.bench_calc.v1';
+const LSKEY = 'jkg.bench_calc.v2';
 function save(){
   try{ localStorage.setItem(LSKEY, JSON.stringify({
     rows: rowsForSave(), vol:$('r_vol').value, n:$('r_n').value, ex:$('r_ex').value,
@@ -775,7 +860,7 @@ function load(){
   try{
     const s = JSON.parse(localStorage.getItem(LSKEY) || 'null');
     if(!s || !s.rows || !s.rows.length) return false;
-    renderRows(s.rows.map(r => [r[0], r[1], r[2], r[3], r[4], r[5]]));
+    renderRows(s.rows.map(r => [r[0], r[1], r[2], r[3], r[4], r[5], r[6]]));
     $('r_vol').value = s.vol; $('r_n').value = s.n; $('r_ex').value = s.ex;
     $('r_solv').value = s.solv; $('r_title').value = s.title;
     return true;
@@ -828,17 +913,32 @@ $('r_copy').onclick = e => {
 $('r_print').onclick = () => window.print();
 
 $('r_preset').onchange = e => applyPreset(e.target.value);
-$('r_add').onclick = () => {
-  const tb = $('r_rows').querySelector('tbody');
-  tb.insertAdjacentHTML('beforeend', rowHTML(['', 1, 1, 1, '', true]));
-  doRecipe();
-};
 $('r_rows').addEventListener('input', doRecipe);
-$('r_rows').addEventListener('change', doRecipe);
+$('r_rows').addEventListener('change', e => {
+  if(e.target.dataset && e.target.dataset.k === 'mm'){
+    // The row has just changed sides: rebuild both blocks, then put the cursor back on
+    // the checkbox where it landed, so a run of re-assignments needs no re-aiming.
+    const to = e.target.checked ? '.sec.mix' : '.sec.tube';
+    reflowRows();
+    const box = $('r_rows').querySelectorAll(to + ' input[data-k="mm"]');
+    if(box.length) box[box.length - 1].focus();
+    return;
+  }
+  doRecipe();
+});
 $('r_rows').addEventListener('click', e => {
-  if(e.target.dataset && e.target.dataset.del){
-    const tb = $('r_rows').querySelector('tbody');
-    if(tb.rows.length > 1){ e.target.closest('tr').remove(); doRecipe(); }
+  const t = e.target;
+  if(t.dataset && t.dataset.add){
+    const mm = t.dataset.add === 'mm';
+    renderRows(rowsForSave().concat([['', 1, 1, 0.5, '', mm, 'X']]));
+    doRecipe();
+    const sel = (mm ? '.sec.mix' : '.sec.tube') + ' input[data-k="name"]';
+    const f = $('r_rows').querySelectorAll(sel);
+    if(f.length) f[f.length - 1].focus();
+    return;
+  }
+  if(t.dataset && t.dataset.del && rowEls().length > 1){
+    t.closest('tr').remove(); doRecipe();
   }
 });
 
@@ -878,7 +978,7 @@ if(!load()) applyPreset('Golden Gate (BsmBI/BsaI)'); else doRecipe();
      PYTHONPATH=src /opt/anaconda3/bin/python scripts/_bench_calc_vectors.py
    If a number here disagrees with jkgBench, this chip says so.
    ======================================================================= */
-const VEC = {"round":[[15.76,15.8],[156.63,157.0],[1.32,1.3],[0.25,0.3],[0.35,0.4],[0.145,0.1],[0.049,0.049],[0.0049,0.0049],[1.05,1.1],[2.5,2.5],[9.95,10.0],[99.5,99.5],[0.955,1.0],[1234.5,1235.0],[0.5,0.5],[7.5,7.5],[1.0333333,1.0],[0.0001,0.0001],[61.75,61.8],[0.6175,0.6],[3.45,3.5],[0.075,0.1]],"mw":[[100,61832.04],[500,309016.04],[1000,617996.04],[2686,1659876.6],[5000,3089836.04],[11000,6797596.04],[47,29080.160000000003]],"fmol":[[1,1000,1.6181333459677183],[50,5000,16.182088419164142],[137.4,2686,82.77723777779626],[12,11000,1.7653299680338168],[0.5,100,8.086422508460016],[1250,47,42984.63282182766]],"ngul":[[10,5000,30.898360399999998],[12,2686,19.918519200000002],[50,1000,30.899802],[100,47,2.9080160000000004]],"recipes":[{"k":"gg","ing":[["10xBSA",1,10,1,null,1],["10xBff",1,10,1,null,1],["Ligase",0.4,7.5,1,null,1],["BsmBI/BsaI",0.4,7.5,1,null,1],["DNAmix",1,10,1,3,0]],"rv":7.5,"n":1,"mf":1.03,"mm":[["10xBSA",1,1.2944983818770226],["10xBff",1,1.2944983818770226],["Ligase",1,2.4271844660194173],["BsmBI/BsaI",1,2.4271844660194173],["water",0.7250000000000005,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":4.7250000000000005},{"k":"gg","ing":[["10xBSA",1,10,1,null,1],["10xBff",1,10,1,null,1],["Ligase",0.4,7.5,1,null,1],["BsmBI/BsaI",0.4,7.5,1,null,1],["DNAmix",1,10,1,3,0]],"rv":7.5,"n":4,"mf":1.03,"mm":[["10xBSA",3.0900000000000003,1],["10xBff",3.0900000000000003,1],["Ligase",1.6480000000000001,1],["BsmBI/BsaI",1.6480000000000001,1],["water",9.424,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":18.9},{"k":"gg","ing":[["10xBSA",1,10,1,null,1],["10xBff",1,10,1,null,1],["Ligase",0.4,7.5,1,null,1],["BsmBI/BsaI",0.4,7.5,1,null,1],["DNAmix",1,10,1,3,0]],"rv":7.5,"n":8,"mf":1.03,"mm":[["10xBSA",6.180000000000001,1],["10xBff",6.180000000000001,1],["Ligase",3.2960000000000003,1],["BsmBI/BsaI",3.2960000000000003,1],["water",18.848,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":37.8},{"k":"gg","ing":[["10xBSA",1,10,1,null,1],["10xBff",1,10,1,null,1],["Ligase",0.4,7.5,1,null,1],["BsmBI/BsaI",0.4,7.5,1,null,1],["DNAmix",1,10,1,3,0]],"rv":7.5,"n":24,"mf":1.03,"mm":[["10xBSA",18.54,1],["10xBff",18.54,1],["Ligase",9.888000000000002,1],["BsmBI/BsaI",9.888000000000002,1],["water",56.54399999999998,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":113.39999999999999},{"k":"gg","ing":[["10xBSA",1,10,1,null,1],["10xBff",1,10,1,null,1],["Ligase",0.4,7.5,1,null,1],["BsmBI/BsaI",0.4,7.5,1,null,1],["DNAmix",1,10,1,3,0]],"rv":7.5,"n":96,"mf":1.05,"mm":[["10xBSA",75.6,1],["10xBff",75.6,1],["Ligase",40.32000000000001,1],["BsmBI/BsaI",40.32000000000001,1],["water",236.16000000000008,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":468.00000000000006},{"k":"gg","ing":[["10xBSA",1,10,1,null,1],["10xBff",1,10,1,null,1],["Ligase",0.4,7.5,1,null,1],["BsmBI/BsaI",0.4,7.5,1,null,1],["DNAmix",1,10,1,3,0]],"rv":7.5,"n":3,"mf":1.1,"mm":[["10xBSA",2.4750000000000005,1],["10xBff",2.4750000000000005,1],["Ligase",1.3200000000000003,1],["BsmBI/BsaI",1.3200000000000003,1],["water",8.159999999999997,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":15.749999999999998},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":1,"mf":1.03,"mm":[["vector (10 fmol)",0.515,1],["insert A (12 fmol)",0.515,1],["insert B (12 fmol)",0.515,1],["water",1.0300000000000002,1]],"sg":[],"pt":2.5,"tot":2.575},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":4,"mf":1.03,"mm":[["vector (10 fmol)",2.06,1],["insert A (12 fmol)",2.06,1],["insert B (12 fmol)",2.06,1],["water",4.120000000000001,1]],"sg":[],"pt":2.5,"tot":10.3},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":8,"mf":1.03,"mm":[["vector (10 fmol)",4.12,1],["insert A (12 fmol)",4.12,1],["insert B (12 fmol)",4.12,1],["water",8.240000000000002,1]],"sg":[],"pt":2.5,"tot":20.6},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":24,"mf":1.03,"mm":[["vector (10 fmol)",12.360000000000001,1],["insert A (12 fmol)",12.36,1],["insert B (12 fmol)",12.36,1],["water",24.720000000000006,1]],"sg":[],"pt":2.5,"tot":61.800000000000004},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":96,"mf":1.05,"mm":[["vector (10 fmol)",50.4,1],["insert A (12 fmol)",50.4,1],["insert B (12 fmol)",50.4,1],["water",100.80000000000001,1]],"sg":[],"pt":2.5,"tot":252.0},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":3,"mf":1.1,"mm":[["vector (10 fmol)",1.65,1],["insert A (12 fmol)",1.6500000000000001,1],["insert B (12 fmol)",1.6500000000000001,1],["water",3.3,1]],"sg":[],"pt":2.5,"tot":8.25},{"k":"q5","ing":[["2xMM",1,2,1,null,1],["template",1,10,0.3,null,0],["primer_1 (100uM)",1,200,0.1,null,0],["primer_2 (100uM)",1,200,0.1,null,0]],"rv":40,"n":1,"mf":1.03,"mm":[["2xMM",20.6,1],["water",16.200000000000003,1]],"sg":[["template",4.0,1],["primer_1 (100uM)",0.2,1],["primer_2 (100uM)",0.2,1]],"pt":35.6,"tot":36.800000000000004},{"k":"q5","ing":[["2xMM",1,2,1,null,1],["template",1,10,0.3,null,0],["primer_1 (100uM)",1,200,0.1,null,0],["primer_2 (100uM)",1,200,0.1,null,0]],"rv":40,"n":4,"mf":1.03,"mm":[["2xMM",82.4,1],["water",64.80000000000001,1]],"sg":[["template",4.0,1],["primer_1 (100uM)",0.2,1],["primer_2 (100uM)",0.2,1]],"pt":35.6,"tot":147.20000000000002},{"k":"q5","ing":[["2xMM",1,2,1,null,1],["template",1,10,0.3,null,0],["primer_1 (100uM)",1,200,0.1,null,0],["primer_2 (100uM)",1,200,0.1,null,0]],"rv":40,"n":8,"mf":1.03,"mm":[["2xMM",164.8,1],["water",129.60000000000002,1]],"sg":[["template",4.0,1],["primer_1 (100uM)",0.2,1],["primer_2 (100uM)",0.2,1]],"pt":35.6,"tot":294.40000000000003},{"k":"q5","ing":[["2xMM",1,2,1,null,1],["template",1,10,0.3,null,0],["primer_1 (100uM)",1,200,0.1,null,0],["primer_2 (100uM)",1,200,0.1,null,0]],"rv":40,"n":24,"mf":1.03,"mm":[["2xMM",494.40000000000003,1],["water",388.8,1]],"sg":[["template",4.0,1],["primer_1 (100uM)",0.2,1],["primer_2 (100uM)",0.2,1]],"pt":35.6,"tot":883.2},{"k":"q5","ing":[["2xMM",1,2,1,null,1],["template",1,10,0.3,null,0],["primer_1 (100uM)",1,200,0.1,null,0],["primer_2 (100uM)",1,200,0.1,null,0]],"rv":40,"n":96,"mf":1.05,"mm":[["2xMM",2016.0,1],["water",1593.6,1]],"sg":[["template",4.0,1],["primer_1 (100uM)",0.2,1],["primer_2 (100uM)",0.2,1]],"pt":35.6,"tot":3609.6},{"k":"q5","ing":[["2xMM",1,2,1,null,1],["template",1,10,0.3,null,0],["primer_1 (100uM)",1,200,0.1,null,0],["primer_2 (100uM)",1,200,0.1,null,0]],"rv":40,"n":3,"mf":1.1,"mm":[["2xMM",66.0,1],["water",52.8,1]],"sg":[["template",4.0,1],["primer_1 (100uM)",0.2,1],["primer_2 (100uM)",0.2,1]],"pt":35.6,"tot":118.8},{"k":"colony","ing":[["gotaq_2x",1,2,1,null,1],["fwd",1,200,0.2,null,1],["rev",1,200,0.2,null,1]],"rv":12.5,"n":1,"mf":1.03,"mm":[["gotaq_2x",6.4375,1],["fwd",0.2,3.1067961165048543],["rev",0.2,3.1067961165048543],["water",6.0375,1]],"sg":[],"pt":12.5,"tot":12.875},{"k":"colony","ing":[["gotaq_2x",1,2,1,null,1],["fwd",1,200,0.2,null,1],["rev",1,200,0.2,null,1]],"rv":12.5,"n":4,"mf":1.03,"mm":[["gotaq_2x",25.75,1],["fwd",0.2575,1],["rev",0.2575,1],["water",25.235,1]],"sg":[],"pt":12.5,"tot":51.5},{"k":"colony","ing":[["gotaq_2x",1,2,1,null,1],["fwd",1,200,0.2,null,1],["rev",1,200,0.2,null,1]],"rv":12.5,"n":8,"mf":1.03,"mm":[["gotaq_2x",51.5,1],["fwd",0.515,1],["rev",0.515,1],["water",50.47,1]],"sg":[],"pt":12.5,"tot":103.0},{"k":"colony","ing":[["gotaq_2x",1,2,1,null,1],["fwd",1,200,0.2,null,1],["rev",1,200,0.2,null,1]],"rv":12.5,"n":24,"mf":1.03,"mm":[["gotaq_2x",154.5,1],["fwd",1.545,1],["rev",1.545,1],["water",151.41000000000003,1]],"sg":[],"pt":12.5,"tot":309.0},{"k":"colony","ing":[["gotaq_2x",1,2,1,null,1],["fwd",1,200,0.2,null,1],["rev",1,200,0.2,null,1]],"rv":12.5,"n":96,"mf":1.05,"mm":[["gotaq_2x",630.0,1],["fwd",6.3,1],["rev",6.3,1],["water",617.4000000000001,1]],"sg":[],"pt":12.5,"tot":1260.0},{"k":"colony","ing":[["gotaq_2x",1,2,1,null,1],["fwd",1,200,0.2,null,1],["rev",1,200,0.2,null,1]],"rv":12.5,"n":3,"mf":1.1,"mm":[["gotaq_2x",20.625,1],["fwd",0.20625,1],["rev",0.20625,1],["water",20.212500000000006,1]],"sg":[],"pt":12.5,"tot":41.25000000000001}]};
+const VEC = {"round":[[15.76,15.8],[156.63,157.0],[1.32,1.3],[0.25,0.3],[0.35,0.4],[0.145,0.1],[0.049,0.049],[0.0049,0.0049],[1.05,1.1],[2.5,2.5],[9.95,10.0],[99.5,99.5],[0.955,1.0],[1234.5,1235.0],[0.5,0.5],[7.5,7.5],[1.0333333,1.0],[0.0001,0.0001],[61.75,61.8],[0.6175,0.6],[3.45,3.5],[0.075,0.1]],"mw":[[100,61832.04],[500,309016.04],[1000,617996.04],[2686,1659876.6],[5000,3089836.04],[11000,6797596.04],[47,29080.160000000003]],"fmol":[[1,1000,1.6181333459677183],[50,5000,16.182088419164142],[137.4,2686,82.77723777779626],[12,11000,1.7653299680338168],[0.5,100,8.086422508460016],[1250,47,42984.63282182766]],"ngul":[[10,5000,30.898360399999998],[12,2686,19.918519200000002],[50,1000,30.899802],[100,47,2.9080160000000004]],"recipes":[{"k":"gg","ing":[["10xBSA",1,10,0.5,null,1],["10xBff",1,10,0.5,null,1],["Ligase",0.4,7.5,0.5,null,1],["BsmBI/BsaI",0.4,7.5,0.5,null,1],["DNAmix",1,10,0.5,3,0]],"rv":7.5,"n":1,"mf":1.03,"mm":[["10xBSA",0.7725000000000001,1],["10xBff",0.7725000000000001,1],["Ligase",0.5,1.2135922330097086],["BsmBI/BsaI",0.5,1.2135922330097086],["water",2.1800000000000006,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":4.7250000000000005},{"k":"gg","ing":[["10xBSA",1,10,0.5,null,1],["10xBff",1,10,0.5,null,1],["Ligase",0.4,7.5,0.5,null,1],["BsmBI/BsaI",0.4,7.5,0.5,null,1],["DNAmix",1,10,0.5,3,0]],"rv":7.5,"n":4,"mf":1.03,"mm":[["10xBSA",3.0900000000000003,1],["10xBff",3.0900000000000003,1],["Ligase",1.6480000000000001,1],["BsmBI/BsaI",1.6480000000000001,1],["water",9.424,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":18.9},{"k":"gg","ing":[["10xBSA",1,10,0.5,null,1],["10xBff",1,10,0.5,null,1],["Ligase",0.4,7.5,0.5,null,1],["BsmBI/BsaI",0.4,7.5,0.5,null,1],["DNAmix",1,10,0.5,3,0]],"rv":7.5,"n":8,"mf":1.03,"mm":[["10xBSA",6.180000000000001,1],["10xBff",6.180000000000001,1],["Ligase",3.2960000000000003,1],["BsmBI/BsaI",3.2960000000000003,1],["water",18.848,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":37.8},{"k":"gg","ing":[["10xBSA",1,10,0.5,null,1],["10xBff",1,10,0.5,null,1],["Ligase",0.4,7.5,0.5,null,1],["BsmBI/BsaI",0.4,7.5,0.5,null,1],["DNAmix",1,10,0.5,3,0]],"rv":7.5,"n":24,"mf":1.03,"mm":[["10xBSA",18.54,1],["10xBff",18.54,1],["Ligase",9.888000000000002,1],["BsmBI/BsaI",9.888000000000002,1],["water",56.54399999999998,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":113.39999999999999},{"k":"gg","ing":[["10xBSA",1,10,0.5,null,1],["10xBff",1,10,0.5,null,1],["Ligase",0.4,7.5,0.5,null,1],["BsmBI/BsaI",0.4,7.5,0.5,null,1],["DNAmix",1,10,0.5,3,0]],"rv":7.5,"n":96,"mf":1.05,"mm":[["10xBSA",75.6,1],["10xBff",75.6,1],["Ligase",40.32000000000001,1],["BsmBI/BsaI",40.32000000000001,1],["water",236.16000000000008,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":468.00000000000006},{"k":"gg","ing":[["10xBSA",1,10,0.5,null,1],["10xBff",1,10,0.5,null,1],["Ligase",0.4,7.5,0.5,null,1],["BsmBI/BsaI",0.4,7.5,0.5,null,1],["DNAmix",1,10,0.5,3,0]],"rv":7.5,"n":3,"mf":1.1,"mm":[["10xBSA",2.4750000000000005,1],["10xBff",2.4750000000000005,1],["Ligase",1.3200000000000003,1],["BsmBI/BsaI",1.3200000000000003,1],["water",8.159999999999997,1]],"sg":[["DNAmix",3,1]],"pt":4.5,"tot":15.749999999999998},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":1,"mf":1.03,"mm":[["vector (10 fmol)",0.515,1],["insert A (12 fmol)",0.515,1],["insert B (12 fmol)",0.515,1],["water",1.0300000000000002,1]],"sg":[],"pt":2.5,"tot":2.575},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":4,"mf":1.03,"mm":[["vector (10 fmol)",2.06,1],["insert A (12 fmol)",2.06,1],["insert B (12 fmol)",2.06,1],["water",4.120000000000001,1]],"sg":[],"pt":2.5,"tot":10.3},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":8,"mf":1.03,"mm":[["vector (10 fmol)",4.12,1],["insert A (12 fmol)",4.12,1],["insert B (12 fmol)",4.12,1],["water",8.240000000000002,1]],"sg":[],"pt":2.5,"tot":20.6},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":24,"mf":1.03,"mm":[["vector (10 fmol)",12.360000000000001,1],["insert A (12 fmol)",12.36,1],["insert B (12 fmol)",12.36,1],["water",24.720000000000006,1]],"sg":[],"pt":2.5,"tot":61.800000000000004},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":96,"mf":1.05,"mm":[["vector (10 fmol)",50.4,1],["insert A (12 fmol)",50.4,1],["insert B (12 fmol)",50.4,1],["water",100.80000000000001,1]],"sg":[],"pt":2.5,"tot":252.0},{"k":"dnamix","ing":[["vector (10 fmol)",4,20,0.5,null,1],["insert A (12 fmol)",4.8,24,0.5,null,1],["insert B (12 fmol)",4.8,24,0.5,null,1]],"rv":2.5,"n":3,"mf":1.1,"mm":[["vector (10 fmol)",1.65,1],["insert A (12 fmol)",1.6500000000000001,1],["insert B (12 fmol)",1.6500000000000001,1],["water",3.3,1]],"sg":[],"pt":2.5,"tot":8.25},{"k":"q5","ing":[["2xMM",1,2,0.5,null,1],["template",1,10,0.5,null,0],["primer_1",0.5,100,0.5,null,0],["primer_2",0.5,100,0.5,null,0]],"rv":40,"n":1,"mf":1.03,"mm":[["2xMM",20.6,1],["water",15.600000000000001,1]],"sg":[["template",4.0,1],["primer_1",0.5,2.5],["primer_2",0.5,2.5]],"pt":35.0,"tot":36.2},{"k":"q5","ing":[["2xMM",1,2,0.5,null,1],["template",1,10,0.5,null,0],["primer_1",0.5,100,0.5,null,0],["primer_2",0.5,100,0.5,null,0]],"rv":40,"n":4,"mf":1.03,"mm":[["2xMM",82.4,1],["water",62.400000000000006,1]],"sg":[["template",4.0,1],["primer_1",0.5,2.5],["primer_2",0.5,2.5]],"pt":35.0,"tot":144.8},{"k":"q5","ing":[["2xMM",1,2,0.5,null,1],["template",1,10,0.5,null,0],["primer_1",0.5,100,0.5,null,0],["primer_2",0.5,100,0.5,null,0]],"rv":40,"n":8,"mf":1.03,"mm":[["2xMM",164.8,1],["water",124.80000000000001,1]],"sg":[["template",4.0,1],["primer_1",0.5,2.5],["primer_2",0.5,2.5]],"pt":35.0,"tot":289.6},{"k":"q5","ing":[["2xMM",1,2,0.5,null,1],["template",1,10,0.5,null,0],["primer_1",0.5,100,0.5,null,0],["primer_2",0.5,100,0.5,null,0]],"rv":40,"n":24,"mf":1.03,"mm":[["2xMM",494.40000000000003,1],["water",374.40000000000003,1]],"sg":[["template",4.0,1],["primer_1",0.5,2.5],["primer_2",0.5,2.5]],"pt":35.0,"tot":868.8000000000001},{"k":"q5","ing":[["2xMM",1,2,0.5,null,1],["template",1,10,0.5,null,0],["primer_1",0.5,100,0.5,null,0],["primer_2",0.5,100,0.5,null,0]],"rv":40,"n":96,"mf":1.05,"mm":[["2xMM",2016.0,1],["water",1536.0,1]],"sg":[["template",4.0,1],["primer_1",0.5,2.5],["primer_2",0.5,2.5]],"pt":35.0,"tot":3552.0},{"k":"q5","ing":[["2xMM",1,2,0.5,null,1],["template",1,10,0.5,null,0],["primer_1",0.5,100,0.5,null,0],["primer_2",0.5,100,0.5,null,0]],"rv":40,"n":3,"mf":1.1,"mm":[["2xMM",66.0,1],["water",51.0,1]],"sg":[["template",4.0,1],["primer_1",0.5,2.5],["primer_2",0.5,2.5]],"pt":35.0,"tot":117.0},{"k":"colony","ing":[["gotaq_2x",1,2,0.5,null,1],["fwd",0.5,100,0.5,null,1],["rev",0.5,100,0.5,null,1]],"rv":12.5,"n":1,"mf":1.03,"mm":[["gotaq_2x",6.4375,1],["fwd",0.5,7.766990291262136],["rev",0.5,7.766990291262136],["water",5.4375,1]],"sg":[],"pt":12.5,"tot":12.875},{"k":"colony","ing":[["gotaq_2x",1,2,0.5,null,1],["fwd",0.5,100,0.5,null,1],["rev",0.5,100,0.5,null,1]],"rv":12.5,"n":4,"mf":1.03,"mm":[["gotaq_2x",25.75,1],["fwd",0.5,1.941747572815534],["rev",0.5,1.941747572815534],["water",24.75,1]],"sg":[],"pt":12.5,"tot":51.5},{"k":"colony","ing":[["gotaq_2x",1,2,0.5,null,1],["fwd",0.5,100,0.5,null,1],["rev",0.5,100,0.5,null,1]],"rv":12.5,"n":8,"mf":1.03,"mm":[["gotaq_2x",51.5,1],["fwd",0.515,1],["rev",0.515,1],["water",50.47,1]],"sg":[],"pt":12.5,"tot":103.0},{"k":"colony","ing":[["gotaq_2x",1,2,0.5,null,1],["fwd",0.5,100,0.5,null,1],["rev",0.5,100,0.5,null,1]],"rv":12.5,"n":24,"mf":1.03,"mm":[["gotaq_2x",154.5,1],["fwd",1.545,1],["rev",1.545,1],["water",151.41000000000003,1]],"sg":[],"pt":12.5,"tot":309.0},{"k":"colony","ing":[["gotaq_2x",1,2,0.5,null,1],["fwd",0.5,100,0.5,null,1],["rev",0.5,100,0.5,null,1]],"rv":12.5,"n":96,"mf":1.05,"mm":[["gotaq_2x",630.0,1],["fwd",6.3,1],["rev",6.3,1],["water",617.4000000000001,1]],"sg":[],"pt":12.5,"tot":1260.0},{"k":"colony","ing":[["gotaq_2x",1,2,0.5,null,1],["fwd",0.5,100,0.5,null,1],["rev",0.5,100,0.5,null,1]],"rv":12.5,"n":3,"mf":1.1,"mm":[["gotaq_2x",20.625,1],["fwd",0.5,2.4242424242424243],["rev",0.5,2.4242424242424243],["water",19.625000000000007,1]],"sg":[],"pt":12.5,"tot":41.25000000000001}]};
 (function selftest(){
   const fails = [];
   let n = 0;
